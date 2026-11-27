@@ -1,5 +1,6 @@
 # firmware build output
 firmware/build/
+firmware-jieli/build/
 
 # simulator
 tools/sim/sim
@@ -10,6 +11,9 @@ vec/
 
 # firmware images (built ones and the vendor's) never belong in this repository
 *.bin
+*.ufw
+# except the JieLi board profiles' small data blocks (firmware-jieli/README.md)
+!firmware-jieli/boards/*/*.bin
 
 # Python
 __pycache__/

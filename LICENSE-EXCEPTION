@@ -1,0 +1,14 @@
+openipixelcolor: additional permission for the JieLi SDK
+
+openipixelcolor is licensed under the GNU General Public License, version 2 (see LICENSE), with the
+following exception.
+
+As a special exception, the copyright holders of openipixelcolor give you permission to link
+openipixelcolor with the JieLi AC63 Bluetooth SDK, meaning the source files, precompiled libraries and
+tools that JieLi publishes at https://github.com/Jieli-Tech/fw-AC63_BT_SDK (any version), and to copy and
+distribute the resulting combined work, such as a firmware image for a panel with a JieLi chip. You must
+obey the GNU General Public License in all respects for all of the code used other than the JieLi SDK.
+The JieLi SDK stays under its own licence.
+
+If you modify openipixelcolor, you may extend this exception to your version, but you are not obligated to
+do so. If you do not wish to do so, delete this exception statement from your version.

@@ -28,6 +28,7 @@
 #include "app/ota.h"
 #include "app/proto.h"
 #include "app/fwinfo.h"
+#include "app/board.h"
 #include "app/modes.h"
 #include "app/settings.h"
 #include "app/screens.h"
@@ -69,7 +70,8 @@ int main(void)
     uart_init(CONSOLE_UART, CONSOLE_BAUD);
     if (nv_magic != BOOT_MAGIC) { nv_magic = BOOT_MAGIC; nv_crash = 0; nv_exc_type = 0; nv_exc_ipc = 0; }
     nv_crash++;
-    kprintf("\nopenipixelcolor " FW_VERSION_STR " (" __DATE__ " " __TIME__ ") boots=%lu exc=%lu@%08lx quad=%d\n",
+    /* "openipixelcolor <n> board f<family> <w>x<h>": tools read the panel a file is for from this text */
+    kprintf("\nopenipixelcolor " FW_VERSION_STR " " BOARD_TAG " (" __DATE__ " " __TIME__ ") boots=%lu exc=%lu@%08lx quad=%d\n",
             nv_crash, nv_exc_type, nv_exc_ipc, quad);
     g_boot_stage = 3;
 

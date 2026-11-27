@@ -9,7 +9,12 @@ import { size, sizeText } from "../size.js";
 function details() {
   const on = !!panel.chWrite;
   $("#dvFw").textContent = on ? panel.versionFull : "–";
-  $("#dvSize").textContent = on ? `${sizeText()}${size.known ? "" : " (model not recognised: assumed)"}${panel.type != null ? `, type 0x${panel.type.toString(16).padStart(2, "0")}` : ""}` : "–";
+  /* a 64 x 64 panel on openipixelcolor draws at 32 x 32, shown at twice the size */
+  const drawn = panel.custom && (panel.panelW !== size.w || panel.panelH !== size.h);
+  const matrix = drawn ? `${panel.panelW} × ${panel.panelH}, drawn at ${sizeText()}`
+    : `${sizeText()}${size.known ? "" : " (model not recognised: assumed)"}`;
+  $("#dvSize").textContent = on ? `${matrix}${panel.type != null ? `, type 0x${panel.type.toString(16).padStart(2, "0")}` : ""}` +
+    `${panel.family != null ? `, firmware family ${panel.family}` : ""}` : "–";
   $("#dvBt").textContent = on ? panel.btVersion : "–";
   $("#dvState").textContent = on ? healthOf() : "–";
   if (!on) $("#dvSaved").textContent = "–";

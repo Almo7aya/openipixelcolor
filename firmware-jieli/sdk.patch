@@ -1,0 +1,55 @@
+diff --git a/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h b/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h
+index 6977b3d..1c20f5f 100644
+--- a/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h
++++ b/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h
+@@ -21,7 +21,7 @@
+ //*********************************************************************************//
+ //                                 UART配置                                        //
+ //*********************************************************************************//
+-#define TCFG_UART0_ENABLE					ENABLE_THIS_MOUDLE                     //串口打印模块使能
++#define TCFG_UART0_ENABLE					DISABLE_THIS_MOUDLE                     //串口打印模块使能
+ #define TCFG_UART0_RX_PORT					NO_CONFIG_PORT                         //串口接收脚配置（用于打印可以选择NO_CONFIG_PORT）
+ #define TCFG_UART0_TX_PORT  				IO_PORTA_00                            //串口发送脚配置
+ #define TCFG_UART0_BAUDRATE  				1000000                                //串口波特率配置
+@@ -144,7 +144,7 @@
+ //*********************************************************************************//
+ //                                 adkey 配置                                      //
+ //*********************************************************************************//
+-#define TCFG_ADKEY_ENABLE                   ENABLE_THIS_MOUDLE //DISABLE_THIS_MOUDLE //是否使能AD按键
++#define TCFG_ADKEY_ENABLE                   DISABLE_THIS_MOUDLE //DISABLE_THIS_MOUDLE //是否使能AD按键
+ #define TCFG_ADKEY_PORT                     IO_PORTB_01         //AD按键端口(需要注意选择的IO口是否支持AD功能)
+ /*AD通道选择，需要和AD按键的端口相对应:
+     AD_CH_PA1    AD_CH_PA3    AD_CH_PA4    AD_CH_PA5
+@@ -406,7 +406,7 @@ DAC硬件上的连接方式,可选的配置：
+ #define TCFG_LOWPOWER_POWER_SEL				PWR_LDO15                    //电源模式设置，可选DCDC和LDO
+ #define TCFG_DCDC_PORT_SEL				    NO_CONFIG_PORT               //DCDC控制脚设置，只有在选择DCDC的时候起作用
+ #define TCFG_LOWPOWER_BTOSC_DISABLE			0                            //低功耗模式下BTOSC是否保持
+-#define TCFG_LOWPOWER_LOWPOWER_SEL			SLEEP_EN                     //SNIFF状态下芯片是否进入powerdown
++#define TCFG_LOWPOWER_LOWPOWER_SEL			0                     //SNIFF状态下芯片是否进入powerdown
+ /*强VDDIO等级配置,可选：
+     VDDIOM_VOL_20V    VDDIOM_VOL_22V    VDDIOM_VOL_24V    VDDIOM_VOL_26V
+     VDDIOM_VOL_30V    VDDIOM_VOL_30V    VDDIOM_VOL_32V    VDDIOM_VOL_36V*/
+@@ -495,7 +495,7 @@ DAC硬件上的连接方式,可选的配置：
+ //*********************************************************************************//
+ //                                 时钟切换配置                                    //
+ //*********************************************************************************//
+-#define CONFIG_BT_NORMAL_HZ	            (24 * 1000000L)
++#define CONFIG_BT_NORMAL_HZ	            (96 * 1000000L)
+ 
+ //*********************************************************************************//
+ //                           (Yes/No)语音识别使能                                  //
+diff --git a/apps/spp_and_le/board/br23/board_ac635n_demo_global_build_cfg.h b/apps/spp_and_le/board/br23/board_ac635n_demo_global_build_cfg.h
+index 13a2c04..da6b4a4 100644
+--- a/apps/spp_and_le/board/br23/board_ac635n_demo_global_build_cfg.h
++++ b/apps/spp_and_le/board/br23/board_ac635n_demo_global_build_cfg.h
+@@ -8,8 +8,8 @@
+ 
+ /* Following Macros Affect Periods Of Both Code Compiling And Post-build */
+ 
+-#define CONFIG_DOUBLE_BANK_ENABLE               0       //单双备份选择(若打开了改宏,FLASH结构变为双备份结构，适用于接入第三方协议的OTA， PS: JL-OTA同样支持双备份升级, 需要根据实际FLASH大小同时配置CONFIG_FLASH_SIZE)
+-#define CONFIG_APP_OTA_ENABLE                   0       //是否支持RCSP升级(JL-OTA)
++#define CONFIG_DOUBLE_BANK_ENABLE               1       //单双备份选择(若打开了改宏,FLASH结构变为双备份结构，适用于接入第三方协议的OTA， PS: JL-OTA同样支持双备份升级, 需要根据实际FLASH大小同时配置CONFIG_FLASH_SIZE)
++#define CONFIG_APP_OTA_ENABLE                   1       //是否支持RCSP升级(JL-OTA)
+ 
+ #define CONFIG_UPDATE_JUMP_TO_MASK              0   	//配置升级到loader的方式0为直接reset,1为跳转(适用于芯片电源由IO口KEEP住的方案,需要注意检查跳转前是否将使用DMA的硬件模块全部关闭)
+ 

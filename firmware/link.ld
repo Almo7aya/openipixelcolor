@@ -1,8 +1,9 @@
-/* openipixelcolor - firmware for the 32x32 Bluetooth LED panel (NDS32 V3 MCU).
+/* openipixelcolor - firmware for the Bluetooth LED panels (NDS32 V3 MCU), one build per board (app/board.h).
  * Flash: image runs from 0x10000 (the 64 KiB below belong to the bootloader).
  *        0x108000.. is the bootloader's update staging area, 0x1FF000 the update record.
- * RAM:   0x20000000; at least 0x20000000-0x2001921C is known to work. Real size not yet known,
- *        so stay inside that.
+ * RAM:   0x20000000. The real size is not known, so each board stays inside what its vendor firmware uses:
+ *        __ram_limit, up to 0x20019400 by default (the 32 x 32 board: 0x2001921C used); the Makefile raises
+ *        it for the 64 x 64 boards (their vendor firmware uses at least 0x20000000-0x2002A2CC).
  */
 OUTPUT_ARCH(nds32)
 ENTRY(_vectors)
@@ -10,8 +11,10 @@ ENTRY(_vectors)
 MEMORY
 {
     FLASH (rx)  : ORIGIN = 0x00010000, LENGTH = 0x000F8000
-    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 0x00019400
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 0x0002A000
 }
+
+PROVIDE(__ram_limit = 0x20019400);
 
 __stack_size = 0x2000;   /* 8 KiB at the bottom of RAM: overflow faults instead of corrupting */
 
@@ -60,6 +63,7 @@ SECTIONS
     .noinit (NOLOAD) : ALIGN(4)
     {
         *(.noinit .noinit.*)
+        __noinit_end = .;
     } > RAM
 
     /* gp-relative accesses reach +-256 KiB: centre gp in RAM so all of it is reachable */
@@ -72,3 +76,4 @@ SECTIONS
 }
 
 ASSERT(__flashdrv_end <= 0x00011000, "flash driver must stay inside the cache-locked window 0x10000-0x10FFF")
+ASSERT(__noinit_end <= __ram_limit, "RAM use goes past what this board is known to have (__ram_limit)")

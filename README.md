@@ -89,21 +89,33 @@ controls the panel straight from Chrome or Edge over Web Bluetooth.
 
 ## Supported devices
 
-iPixel Color panels come in many matrix sizes. Each one names its model when an app connects, and the web app
-reads it (see [Matrix size](docs/PROTOCOL.md#matrix-size) for the full table).
+iPixel Color panels come in many matrix sizes and boards. Each one names its model when an app connects (see
+[Matrix size](docs/PROTOCOL.md#matrix-size)), and its stock firmware's major version names the **firmware
+family**: one board design (3.17 is family 3). Every release has one update file per family; the web app picks
+the one for the connected panel.
 
-| Device | Firmware | Web app |
+| Panel | Firmware family | Status |
 |---|---|---|
-| iPixel Color 32 × 32 panel with the MVSilicon P2064AF2 board | **Supported** (v100 and later) | Everything |
-| Other iPixel Color sizes, 16 × 16 up to 640 × 64 | Not yet: each needs its board ported ([help wanted](CONTRIBUTING.md)) | Connects, detects the size; the controls need openipixelcolor on the panel |
-| Panels for other apps | No | No |
+| iPixel Color 32 × 32, MVSilicon P2064AF2 board | 3 | **Supported, tested** (v100 and later) |
+| iPixel Color 32 × 32, sibling boards | 8, 13 | Built, **not tested** on a real panel |
+| iPixel Color 64 × 64 | 2, 4, 5, 7, 10, 16 | Built, **not tested** on a real panel; the 32 × 32 picture is shown at twice the size |
+| iPixel Color 48 × 24, JieLi AC635N board (IDs 0001 / 15) | 23 | Built ([firmware-jieli](firmware-jieli)), **not tested** on a real panel; the 32 × 32 picture is shown at 24 × 24 in the middle |
+| Other iPixel Color panels (other JieLi boards: 16 × 32 and others) | 11, 12, 14, 15, 17–22, 24–27 and more | Not yet ([what is known](docs/OTHER-PANELS.md)); the web app connects and detects the size |
+| Panels for other apps | – | No |
+
+> [!WARNING]
+> The untested builds were made from what each panel's own firmware does (for the MVSilicon boards: same chip
+> family, same update path, same Bluetooth link as the tested board; for the 48 × 24: JieLi's own SDK and update
+> service, as its stock firmware), but nobody has tried them on one yet. **Installing one is at your own risk:**
+> if it doesn't start, the panel may not be recoverable (the MVSilicon boards have no programming port; a JieLi
+> board needs JieLi's USB updater). The web app asks you to confirm that before it installs one. If you try one,
+> please tell us how it went in an issue.
 
 To check a panel: open the web app, connect, and look under **Device → Panel**, or run
-`python tools/ble/ble_probe.py <ADDRESS>` (read-only). The stock firmware reports version 3.x; openipixelcolor
-reports its release number (100, 101, …). The web app installs only on the supported panels above: another
-panel may have another chip or wiring, and a firmware that doesn't start can't be undone, since there is no
-programming port. When a panel that isn't supported yet connects, the web app says so and offers **Report on
-GitHub**: an issue form with the panel's details filled in
+`python tools/ble/ble_probe.py <ADDRESS>` (read-only). The stock firmware reports its family's version (3.17,
+23.11, …); openipixelcolor reports its release number (100, 101, …). The web app installs only on a panel of a
+family with a build whose model byte fits. When a panel that isn't supported yet connects, it says so and offers
+**Report on GitHub**: an issue form with the panel's details filled in
 ([Support for another panel](https://github.com/Almo7aya/openipixelcolor/issues/new?template=new-panel.yml)).
 
 ## Quick start
@@ -176,11 +188,15 @@ Linux packages it (`pacman -S nds32le-elf-gcc nds32le-elf-binutils`); elsewhere 
 cd firmware
 ./build.sh            # Linux / WSL; the toolchain on PATH or in $NDS32_TOOLCHAIN
 .\build.ps1           # Windows: runs build.sh in WSL ($env:OIPC_WSL_DISTRO, default "Arch")
+./build.sh BOARD_FAMILY=5    # another panel (firmware/boards.json): into build/f5/
+./build.sh boards            # every panel
 ```
 
-This makes `firmware/build/fw.bin` (the image) and `firmware/build/fw.ota.bin` (the update file). The build
-checks the image (`tools/check_image.py`). Install it with the web app run by `serve.py` (**Use the build on
-this computer**) or the tool above.
+This makes `firmware/build/fw.bin` (the image) and `firmware/build/fw.ota.bin` (the update file) for the
+32 × 32 panel, and the same under `build/f<family>/` for the others. The build checks the image
+(`tools/check_image.py`). Install it with the web app run by `serve.py` (**Use the build on this computer**) or
+the tool above. Each image names its panel (`openipixelcolor 108 board f5 64x64`), and the web app refuses a
+file made for another family.
 
 **Simulator.** The app code (`firmware/src/app`) doesn't touch hardware, so it runs on a PC with any C
 compiler, and the CI runs its tests on every push:
@@ -194,6 +210,14 @@ node tools/sim/anim_vectors.js vec  # test animations made by the web app's enco
 ./sim                               # every effect, clock face and text effect to frames.bin
 ./sim screens                       # the logo and every screen to screens.bin
 ./sim previews                      # every effect and clock face to previews.bin
+```
+
+The panel driver (`firmware/src/drv/display.c`) runs on Linux too, with the chip's registers as plain memory:
+`tools/sim/display_test.c` checks what it sends to each kind of panel against the vendor firmware's own code.
+
+```sh
+cd tools/sim
+gcc -O2 -std=gnu11 -DBOARD_FAMILY=5 display_test.c ../../firmware/src/drv/gamma_lut.c -o display_test && ./display_test
 ```
 
 | Generated file | Made by |
@@ -265,6 +289,10 @@ distributed in the hope that it will be useful, but **without any warranty**; wi
 of merchantability or fitness for a particular purpose.
 
 Copyright © 2026 the openipixelcolor contributors.
+
+Panels with a JieLi chip need JieLi's SDK, whose Bluetooth stack, system and update code come only as
+precompiled libraries. [LICENSE-EXCEPTION](LICENSE-EXCEPTION) allows openipixelcolor to be linked with that
+SDK and the result to be distributed. The SDK isn't part of this repository: the build downloads it.
 
 The update protocol and the bootloader's image format are implemented only so that openipixelcolor can be
 installed on, and removed from, panels people own.

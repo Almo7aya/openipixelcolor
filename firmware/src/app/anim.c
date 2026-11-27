@@ -210,8 +210,10 @@ void anim_init(void)
     up.active = 0;
     pl.slot = 0xFF; pl.pending = 0;
     ready = 0;
-    st.ext = app_xflash_size() >= ANIM_XBASE + ANIM_SLOTS_MAX * ANIM_SLOT_SIZE;
-    st.n = st.ext ? ANIM_SLOTS_MAX : ANIM_SLOTS_INT;
+    /* as many slots as the chip holds, up to ANIM_SLOTS_MAX (127 on a 4 MiB chip) */
+    uint32_t xsize = app_xflash_size(), xslots = xsize > ANIM_XBASE ? (xsize - ANIM_XBASE) / ANIM_SLOT_SIZE : 0;
+    st.ext = xslots >= 8u;
+    st.n = st.ext ? (xslots < ANIM_SLOTS_MAX ? xslots : ANIM_SLOTS_MAX) : ANIM_SLOTS_INT;
     st.prep = 0;
     for (unsigned i = 0; i < ANIM_SLOTS_MAX; i++) dlen[i] = 0;
     if (st.ext) {

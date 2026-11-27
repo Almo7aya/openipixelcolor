@@ -6,9 +6,12 @@ to finish a change completely.
 
 ## What this is
 
-- **Firmware** in C for iPixel Color LED panels (32 × 32 today), on the panel's own Bluetooth chip. It is
-  installed over Bluetooth only: the panel has no programming port, so a build that can't receive updates
-  leaves the panel stuck on that build.
+- **Firmware** in C for iPixel Color LED panels, on the panel's own Bluetooth chip, one build per board
+  (firmware family, `firmware/boards.json`, `src/app/board.h`): the tested 32 × 32 (family 3), and untested
+  builds for its 32 × 32 siblings and the 64 × 64 panels. It is installed over Bluetooth only: the panel has
+  no programming port, so a build that can't receive updates leaves the panel stuck on that build.
+- **The same app on JieLi boards** (`firmware-jieli/`): the 48 × 24 panel (family 23, untested), built with
+  JieLi's SDK and toolchain (fetched, never committed) and installed through JieLi's update service.
 - **A web app** (`webui/`): plain HTML, CSS and ES modules, Web Bluetooth, hosted on GitHub Pages.
 - **Tools:** a PC simulator of the app code, a WebAssembly build of it for the web app's live preview, and
   Python Bluetooth tools.
@@ -23,7 +26,9 @@ to finish a change completely.
    end, never reorder or remove.
 4. **No personal data in the repository:** no Bluetooth addresses, names, e-mail addresses or local network
    hosts. Docs write `<ADDRESS>`.
-5. **No vendor code, stock firmware or vendor images.** Nothing here needs them.
+5. **No vendor code, stock firmware or vendor images.** Nothing here needs them. (The only vendor-made bytes
+   are the small data blocks of `firmware-jieli/boards/*`, explained there.) JieLi's SDK and toolchain are
+   fetched by `firmware-jieli/fetch.py`; never commit them.
 6. **Ask before pushing.** A push to `main` that changes `firmware/` publishes the next release by itself
    (see Releases). Never force-push, and never delete tags or releases unless asked.
 7. **No warnings.** The CI builds the firmware and the simulator with `-Werror` (`-Wall -Wextra`).
@@ -35,6 +40,8 @@ firmware/src/app/   hardware-independent app code: modes, effects (fx_*.c), cloc
                     text engine, animations, screens, settings; also built into the simulator and panel.wasm
 firmware/src/drv/   internal and external flash, the LED display, the button, the Bluetooth link
 firmware/src/hal/   the chip (timers, DMA, interrupts); src/lib/ small libraries; src/main.c, src/start.S start-up
+firmware-jieli/     JieLi boards: src/ (the platform under the same app: panel, Bluetooth, flash), boards/,
+                    build.py + fetch.py + sdk.patch, tools/ufw_pack.py and ufw_check.py (the .ufw update file)
 webui/js/           the web app; main.js lists every module and what it is for
 tools/sim/          simulator, its tests, preview and picture generators
 tools/wasm/         builds webui/panel.wasm from firmware/src/app
@@ -47,14 +54,19 @@ docs/               PROTOCOL.md (every command), HARDWARE.md (the board), OTHER-
 
 ```sh
 cd firmware && ./build.sh                  # or .\build.ps1 on Windows (WSL); -> build/fw.bin, build/fw.ota.bin
+./build.sh boards                          # every panel in firmware/boards.json -> build/f<family>/
 
 gcc -O2 -std=gnu11 -Wall -Wextra -Werror -Ifirmware/src/app tools/sim/sim.c \
     firmware/src/app/{gfx,effects,fx_more,fx_demo,fx_sim,fx_finals,fx_synth,emblem,modes,clockface,clockface2,clockface3,tables,font5x7,settings,textfx,anim,screens}.c -o sim
 ./sim settings                             # saved settings on emulated flash
 node tools/sim/anim_vectors.js vec && ./sim anim vec   # stored animations, both flash chips
 ./sim previews && python tools/sim/make_previews.py previews.bin webui/previews
+(cd tools/sim && gcc -O2 -std=gnu11 -DBOARD_FAMILY=5 display_test.c ../../firmware/src/drv/gamma_lut.c -o dt && ./dt)
+                                           # the panel driver of one board (Linux; the CI runs every family)
 python tools/wasm/build.py                 # webui/panel.wasm (clang + wasm-ld)
+python3 -I firmware-jieli/fetch.py ~/jieli && python3 -I firmware-jieli/build.py   # the JieLi boards (Linux/WSL)
 node tools/ci/check_webui.js               # modules, imports, element ids, files
+node tools/ci/jlota_test.mjs               # the web app's JieLi update against a simulated panel
 python webui/serve.py                      # the web app on localhost, with your local firmware build
 ```
 
@@ -109,6 +121,12 @@ their command bytes, not by order.
 One version number: 100, 101, … The CI publishes a release `vN` when `firmware/` differs from the newest
 release, then rebuilds the `gh-pages` branch (the hosted web app and `firmware/latest.json`). Don't edit
 `gh-pages` by hand. A push that only changes the web app or the docs updates the site without a release.
+
+Every release has one update file per board, `openipixelcolor-<N>-family<f>-<w>x<h>.ota.bin`
+(`tools/ci/firmware_files.py`); `latest.json` lists them with `tested` from `firmware/boards.json`, and the web
+app installs the one for the panel's family, asking for an "at your own risk" confirmation on untested boards.
+A board becomes tested only after someone has installed it twice on a real panel and checked it: then set
+`"tested": true`.
 
 ## Trying it on a panel
 

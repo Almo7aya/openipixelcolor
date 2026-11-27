@@ -119,7 +119,7 @@ static void clear_canvas(void)
 static void set_defaults(void)
 {
     S.power = 1; S.autoplay = 1; S.autoplay_s = 20; S.fmt24 = 1; S.show_date = 1; S.bright_pct = 80;
-    S.orient = 2;                                      /* matches display.c default */
+    S.orient = BOARD_ORIENT_DEFAULT;                   /* matches display.c default (board.h) */
     S.effect = 0; S.clock_style = 0;
     S.rstyle = 0; S.ranimated = 0; S.s1 = 0; S.s2 = 0;
     for (int i = 0; i < 11; i++) S.lvl[i] = 0;

@@ -126,9 +126,11 @@ void proto_handle(const uint8_t *pkt, unsigned len)
         wr32(x + 7, millis() / 1000u);
         link_reply(FW_CMD_DIAG, 1, x, sizeof x);
         break; }
-    case FW_CMD_PANEL_INFO: {                          /* openipixelcolor: the matrix size and board (board.h) */
-        uint8_t x[6] = { (uint8_t)BOARD_W, (uint8_t)(BOARD_W >> 8), (uint8_t)BOARD_H, (uint8_t)(BOARD_H >> 8),
-                         (uint8_t)BOARD_ID, (uint8_t)BOARD_DEVICE_TYPE };
+    case FW_CMD_PANEL_INFO: {                          /* openipixelcolor: drawing size, board, family (board.h) */
+        uint8_t x[11] = { (uint8_t)BOARD_W, (uint8_t)(BOARD_W >> 8), (uint8_t)BOARD_H, (uint8_t)(BOARD_H >> 8),
+                          (uint8_t)BOARD_ID, (uint8_t)BOARD_DEVICE_TYPE, (uint8_t)BOARD_FAMILY,
+                          (uint8_t)BOARD_PANEL_W, (uint8_t)(BOARD_PANEL_W >> 8),
+                          (uint8_t)BOARD_PANEL_H, (uint8_t)(BOARD_PANEL_H >> 8) };
         link_reply(FW_CMD_PANEL_INFO, 1, x, sizeof x);
         break; }
     case FW_CMD_XFLASH: {                              /* openipixelcolor: external flash probe */

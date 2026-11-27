@@ -68,10 +68,10 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           last=$(git tag -l 'v*' --sort=-creatordate | head -n 1)
-          if [ -n "$last" ]; then files=$(git diff --name-only "$last" "$GITHUB_SHA" -- firmware/)
-          else files=$(git ls-files firmware/); fi
+          if [ -n "$last" ]; then files=$(git diff --name-only "$last" "$GITHUB_SHA" -- firmware/ firmware-jieli/)
+          else files=$(git ls-files firmware/ firmware-jieli/); fi
           if [ -n "$files" ]; then echo firmware=true; else echo firmware=false; fi >> "$GITHUB_OUTPUT"
-          echo "under firmware/ since ${last:-the start}:"
+          echo "under firmware/ and firmware-jieli/ since ${last:-the start}:"
           echo "${files:-nothing changed}"
 
       - name: Version number
@@ -86,8 +86,25 @@ jobs:
           nds32le-elf-gcc --version | head -n 1
           nds32le-elf-ld --version | head -n 1
 
+      # one build per board (firmware/boards.json): build/ for the 32 x 32 panel, build/f<family>/ for the others
       - name: Build the firmware
-        run: make -C firmware EXTRA_CFLAGS=-Werror FW_VERSION=${{ steps.version.outputs.version }}
+        run: make -C firmware boards EXTRA_CFLAGS=-Werror FW_VERSION=${{ steps.version.outputs.version }}
+
+      # the JieLi boards (firmware-jieli): JieLi's toolchain and SDK at the versions build.py was made with,
+      # kept between runs; neither is part of this repository
+      - name: JieLi toolchain and SDK cache
+        uses: actions/cache@v6
+        with:
+          path: /opt/jieli
+          key: jieli-${{ hashFiles('firmware-jieli/fetch.py', 'firmware-jieli/build.py', 'firmware-jieli/sdk.patch') }}
+
+      - name: JieLi toolchain and SDK
+        run: python3 -I firmware-jieli/fetch.py /opt/jieli
+
+      - name: Build the firmware for JieLi boards
+        run: |
+          python3 -I firmware-jieli/build.py --clean --sdk /opt/jieli/fw-AC63_BT_SDK --toolchain /opt/jieli/toolchain \
+              --version ${{ steps.version.outputs.version }}
 
       - name: Simulator tests
         working-directory: tools/sim
@@ -99,8 +116,21 @@ jobs:
           ./sim anim vec
           ./sim > /dev/null
 
+      # the panel driver of every board, against references from the vendor firmware (display_test.c)
+      - name: Display driver tests
+        working-directory: tools/sim
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(str(b['family']) for b in json.load(open('../../firmware/boards.json'))['boards'] if b.get('chip', 'mvsilicon') == 'mvsilicon'))"); do
+            gcc -O2 -std=gnu11 -Wall -Wextra -Werror -DBOARD_FAMILY=$f display_test.c ../../firmware/src/drv/gamma_lut.c -o dt
+            ./dt
+          done
+
       - name: Check the web UI
         run: node tools/ci/check_webui.js
+
+      # the web app's JieLi update (webui/js/jlota.js) against a simulated panel
+      - name: JieLi update test
+        run: node tools/ci/jlota_test.mjs
 
       # the panel preview runs the firmware's display code in the browser: built from this commit's sources
       - name: Build the panel preview (WebAssembly)
@@ -114,13 +144,11 @@ jobs:
           path: web/
           if-no-files-found: error
 
+      # openipixelcolor-<v>-family<f>-<w>x<h>.ota.bin (update file) and .bin (raw image) for each board,
+      # .ufw (update file) for the JieLi boards
       - name: Collect the firmware files
-        env:
-          v: ${{ steps.version.outputs.version }}
         run: |
-          mkdir -p dist
-          cp firmware/build/fw.ota.bin "dist/openipixelcolor-$v.ota.bin"
-          cp firmware/build/fw.bin "dist/openipixelcolor-$v.bin"
+          python3 tools/ci/firmware_files.py collect ${{ steps.version.outputs.version }} dist
           ls -l dist
 
       - uses: actions/upload-artifact@v7
@@ -166,14 +194,17 @@ jobs:
           {
             echo "Firmware $VERSION built from ${GITHUB_SHA::7}."
             echo
-            echo "Install it from the web page: $page (Chrome or Edge, **Device**, **Use the latest release**)."
-            echo "\`openipixelcolor-$VERSION.ota.bin\` is the update file, \`openipixelcolor-$VERSION.bin\` the raw image."
+            echo "Install it from the web page: $page (Chrome or Edge, **Device**). The page picks the file for your panel."
+            echo
+            python3 tools/ci/firmware_files.py notes "$VERSION"
+            echo
+            echo "Each \`.ota.bin\` is an update file, the \`.bin\` next to it the raw image; a \`.ufw\` is the update file of a JieLi board."
             echo
             echo "Firmware changes:"
             if [ -n "$prev" ] && git rev-parse -q --verify "$prev^{commit}" >/dev/null; then
-              git log --format='- %s' "$prev..$GITHUB_SHA" -- firmware/
+              git log --format='- %s' "$prev..$GITHUB_SHA" -- firmware/ firmware-jieli/
             else
-              git log -n 20 --format='- %s' "$GITHUB_SHA" -- firmware/
+              git log -n 20 --format='- %s' "$GITHUB_SHA" -- firmware/ firmware-jieli/
             fi
           } > notes.md
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "openipixelcolor $VERSION" \
@@ -185,9 +216,13 @@ jobs:
           if [ "$RELEASE" = true ]; then
             tag="v$VERSION"
             cp dist/*.ota.bin fw/
+            cp dist/*.ufw fw/ 2>/dev/null || true
           else                                   # nothing new: keep offering the latest release
             tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
-            if [ -n "$tag" ]; then gh release download "$tag" --pattern '*.ota.bin' --dir fw; fi
+            if [ -n "$tag" ]; then
+              gh release download "$tag" --pattern '*.ota.bin' --dir fw
+              gh release download "$tag" --pattern '*.ufw' --dir fw 2>/dev/null || true
+            fi
           fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
           ls -l fw
@@ -200,15 +235,12 @@ jobs:
           cp web/panel.wasm site/panel.wasm          # built from this commit, not the copy in the repository
           mkdir -p site/firmware
           touch site/.nojekyll
-          f=$(ls fw/*.ota.bin 2>/dev/null | head -n 1 || true)
-          if [ -n "$f" ]; then
-            name=$(basename "$f")
-            cp "$f" "site/firmware/$name"
-            v=${TAG#v}; v=${v%%-*}
-            printf '{"version":"%s","tag":"%s","file":"%s","size":%d,"date":"%s","release":"%s"}\n' \
-              "$v" "$TAG" "$name" "$(stat -c %s "$f")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-              "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" > site/firmware/latest.json
-            cat site/firmware/latest.json
+          # every board's update file; latest.json lists them ("file" stays the 32 x 32 one for older pages)
+          if ls fw/*.ota.bin > /dev/null 2>&1; then
+            cp fw/*.ota.bin site/firmware/
+            cp fw/*.ufw site/firmware/ 2>/dev/null || true
+            python3 tools/ci/firmware_files.py latest fw site/firmware/latest.json "$TAG" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
           fi
           # a new URL for every script and stylesheet of this deploy, and the service worker's file list
           python3 tools/ci/stamp_site.py site "${GITHUB_SHA::7}"

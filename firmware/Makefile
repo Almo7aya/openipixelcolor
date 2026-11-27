@@ -1,5 +1,8 @@
 # openipixelcolor firmware build.  Usage:  make            (needs nds32le-elf-gcc on PATH, or CROSS=...)
 #                                  make CROSS=/path/to/nds32le-elf-
+#                                  make BOARD_FAMILY=8   (another panel: boards.json, src/app/board.h)
+#                                  make boards           (every panel in boards.json)
+# The 32 x 32 panel (family 3) builds into build/, the others into build/f<family>/.
 CROSS   ?= nds32le-elf-
 CC      := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
@@ -7,7 +10,16 @@ OBJDUMP := $(CROSS)objdump
 SIZE    := $(CROSS)size
 PYTHON  ?= python3
 
-BUILD   := build
+BOARD_FAMILY ?= 3
+# boards on this chip (JieLi boards are built in ../firmware-jieli)
+FAMILIES     := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b.get('chip', 'mvsilicon') == 'mvsilicon'))")
+FAMILIES_64  := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b['panel'] == '64x64' and b.get('chip', 'mvsilicon') == 'mvsilicon'))")
+
+ifeq ($(BOARD_FAMILY),3)
+BUILD   ?= build
+else
+BUILD   ?= build/f$(BOARD_FAMILY)
+endif
 TARGET  := $(BUILD)/fw
 
 # Core is full AndeStar V3 (r15-r27, bitci, bset, pop25 are all available). cmodel=medium: data/bss
@@ -16,10 +28,14 @@ ARCH_FLAGS ?= -mlittle-endian -march=v3 -mcmodel=medium -mno-fp-as-gp
 # -MMD -MP: every object also depends on the headers it includes (a header change rebuilds its users)
 # EXTRA_CFLAGS: added at the end (the CI passes -Werror)
 CFLAGS  := $(ARCH_FLAGS) -Os -g -std=gnu11 -Wall -Wextra -ffreestanding -fno-builtin \
-           -ffunction-sections -fdata-sections -Isrc -MMD -MP $(EXTRA_CFLAGS)
+           -ffunction-sections -fdata-sections -Isrc -MMD -MP -DBOARD_FAMILY=$(BOARD_FAMILY) $(EXTRA_CFLAGS)
 ASFLAGS := $(ARCH_FLAGS) -g
 LDFLAGS := $(ARCH_FLAGS) -T link.ld -nostartfiles -nostdlib -Wl,--gc-sections -Wl,--no-relax \
            -Wl,-Map=$(TARGET).map
+# RAM each board may use (link.ld): what its vendor firmware is known to use
+ifneq ($(filter $(BOARD_FAMILY),$(FAMILIES_64)),)
+LDFLAGS += -Wl,--defsym=__ram_limit=0x2002A000
+endif
 
 SRCS_C  := $(wildcard src/*.c src/hal/*.c src/lib/*.c src/drv/*.c src/app/*.c)
 SRCS_S  := $(wildcard src/*.S)
@@ -79,7 +95,11 @@ $(TARGET).ota.bin: $(TARGET).bin
 disasm: $(TARGET).elf
 	$(OBJDUMP) -d $< > $(TARGET).lst
 
-clean:
-	rm -rf $(BUILD)
+# every board in boards.json, each into its own build folder
+boards:
+	@for f in $(FAMILIES); do $(MAKE) --no-print-directory BOARD_FAMILY=$$f FW_VERSION=$(FW_VERSION) all || exit 1; done
 
-.PHONY: all clean disasm
+clean:
+	rm -rf build
+
+.PHONY: all boards clean disasm

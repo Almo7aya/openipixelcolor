@@ -50,11 +50,14 @@ a different board. A port needs:
    [docs/HARDWARE.md](docs/HARDWARE.md) for how the 32 × 32 board was worked out, and
    [docs/OTHER-PANELS.md](docs/OTHER-PANELS.md) for what is known about other panels). Never write to a
    panel's flash before you know the update path works.
-2. A `firmware/src/app/board.h` entry for it: size, board id, the model's type byte.
-3. Layouts for its size: the screens, effects and clock faces are laid out for 32 × 32 today, and the build
-   stops (`screens.c`) until a size has its own.
+2. A `firmware/src/app/board.h` entry for its firmware family (panel size, board id, model byte, default
+   orientation, pins), the family in `firmware/boards.json` with `"tested": false`, and, if it scans its panel
+   differently, a path in `firmware/src/drv/display.c` with a case in `tools/sim/display_test.c`.
+3. Its size: everything is drawn at 32 × 32 today. A larger panel can show that at twice the size, as the
+   64 × 64 builds do; its own layouts can come later (the build stops in `screens.c` until a drawing size has them).
 
-The web app already detects the size and makes pictures, drawings and animations at that size.
+The MVSilicon 32 × 32 and 64 × 64 families are done this way (untested). A board is marked tested once its
+build has been installed twice on a real panel and checked.
 
 ## Code style
 
@@ -65,5 +68,6 @@ The web app already detects the size and makes pictures, drawings and animations
 
 ## License
 
-openipixelcolor is licensed under the [GNU General Public License, version 2](LICENSE). By contributing you agree
-that your contribution is licensed the same way.
+openipixelcolor is licensed under the [GNU General Public License, version 2](LICENSE), with an
+[exception for linking with JieLi's SDK](LICENSE-EXCEPTION). By contributing you agree that your contribution
+is licensed the same way, exception included.

@@ -249,6 +249,8 @@ html:has(dialog.dlg[open]) { scrollbar-gutter: stable; }
 .dlg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .dlg-grid .btn { min-width: 0; }
 .dlg-switch { display: flex; margin-bottom: 12px; font-size: 14.5px; }
+.dlg-check { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; text-align: left; font-size: 14.5px; cursor: pointer; }
+.dlg-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--warn); cursor: pointer; }
 .dlg-section .dlg-note { margin-top: 10px; text-align: left; }
 .dlg-section .dlg-note:empty { display: none; }
 @media (max-width: 420px) {

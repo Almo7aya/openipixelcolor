@@ -1,18 +1,21 @@
 // Web Bluetooth link to the panel: connect, send packets, match replies, poll the status, reconnect after a
 // restart. Other modules read `panel` and listen for: connected, disconnected, state, status, saved.
-import { emit, sleep } from "./core.js";
+import { emit, sleep, store } from "./core.js";
 import { CMD, packet, fwVersionOf, healthText, savedText } from "./protocol.js";
 import { toastError } from "./toast.js";
 import { setSize, typeSize } from "./size.js";
 import { logPacket, logReply } from "./log.js";
 
 const SVC = 0x00fa, WR = 0xfa02, NT = 0xfa03;
+const JL_SVC = 0xae00;                  /* JieLi's update service (jlota.js): asked for when the panel is picked */
 export const supported = !!navigator.bluetooth;
 
 export const panel = {
   device: null, chWrite: null, name: "",
   state: "idle",                     // idle | connecting | connected | lost
   custom: false, level: 0, version: "", versionFull: "", btVersion: "", rescue: false, health: null,
+  type: null, family: null, panelW: 32, panelH: 32,   // model byte, firmware family, the panel's own size
+  ids: null,                         // "cid/pid" from the advertisement, once checked (checkAdvertisedIds)
   busy: false,                       // a firmware step runs: other sends are refused
   holdDevice: false,                 // a firmware install keeps the device to reconnect after the restart
   status: null,                      // last 0xF106 reply
@@ -50,6 +53,12 @@ export function rawSend(bytes, timeout, match) {
       if (reply) end(resolve, reply);
     } catch (e) { end(reject, e); }
   });
+}
+/* a packet that gets no reply (JieLi panels: "get ready to update", before jlota.js takes over) */
+export async function writePanel(bytes) {
+  if (!panel.chWrite) throw new Error("Connect the panel first.");
+  await panel.chWrite.writeValueWithResponse(bytes);
+  logPacket(bytes);
 }
 /* queued: one request at a time */
 export function send(cmd, payload = [], timeout = 4000, match) {
@@ -128,14 +137,18 @@ export async function attach() {
     panel.health = await rawSend(packet(CMD.DIAG), 4000).catch(() => null);
     panel.rescue = !!(panel.health && panel.health[5] !== 0);
   }
-  /* the matrix size: the model's type byte in the time reply; openipixelcolor 101+ says it exactly */
+  /* the matrix size: the model's type byte in the time reply; openipixelcolor 101+ says it exactly.
+     The firmware family (which build fits): the stock firmware's major version; openipixelcolor 108+ reports
+     it in 0xF113 with the panel's own size (a 64 x 64 panel draws at 32 x 32); before that it was always 3. */
   const type = tr.length > 4 ? tr[4] : null, known = typeSize(type);
   let w = known ? known[0] : 32, h = known ? known[1] : 32, sure = !!known;
+  let family = ver.custom ? 3 : v[4], pw = w, ph = h;
   if (ver.custom && ver.level >= 101) {
     const p = await rawSend(packet(CMD.PANEL_INFO), 4000).catch(() => null);
-    if (p && p[4] === 1 && p.length >= 9) { w = p[5] | (p[6] << 8); h = p[7] | (p[8] << 8); sure = true; }
+    if (p && p[4] === 1 && p.length >= 9) { w = p[5] | (p[6] << 8); h = p[7] | (p[8] << 8); pw = w; ph = h; sure = true; }
+    if (p && p[4] === 1 && p.length >= 16) { family = p[11]; pw = p[12] | (p[13] << 8); ph = p[14] | (p[15] << 8); }
   }
-  panel.type = type;
+  Object.assign(panel, { type, family, panelW: pw, panelH: ph });
   setSize(w, h, type, sure);
   setState("connected");
   clearInterval(pollTimer);
@@ -146,9 +159,37 @@ export async function attach() {
 export async function connect() {
   if (!supported) return;
   if (panel.device) { disconnect(); return; }
+  await connectTo(() => navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "LED_BLE" }, { services: [SVC] }], optionalServices: [SVC, JL_SVC] }));
+}
+
+/* Some boards are told apart only by two IDs in their Bluetooth advertisement: manufacturer data of company
+   0x5254 ("TR"), 00 72 <cid hi> <cid lo> <pid> ... (cid as two decimal numbers, "0001" = 0 1). A page can't read
+   the advertisement after connecting (watchAdvertisements is behind a browser flag), and a connected panel
+   doesn't advertise. So: let the panel go, then open the device list filtered to those IDs. If the panel shows
+   up and is picked, it has them, and it's connected again. Call it from a click. Resolves to true or false. */
+export async function checkAdvertisedIds(cid, pid) {
+  if (!supported) return false;
+  disconnect();
+  let ok = false;
+  await connectTo(async () => {
+    const d = await navigator.bluetooth.requestDevice({
+      filters: [{ manufacturerData: [{ companyIdentifier: 0x5254, dataPrefix: Uint8Array.of(0x00, 0x72, cid[0], cid[1], pid),
+        mask: Uint8Array.of(0x00, 0xFF, 0xFF, 0xFF, 0xFF) }] }],
+      optionalServices: [SVC, JL_SVC],
+    });
+    store.set(`ids.${d.id}`, idsText(cid, pid));     /* remembered for this panel (device ids stay per site) */
+    ok = true;
+    return d;
+  }, true);
+  return ok;
+}
+export const idsText = (cid, pid) => `${String(cid[0]).padStart(2, "0")}${String(cid[1]).padStart(2, "0")}/${pid}`;
+
+async function connectTo(pick, quiet = false) {
   try {
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "LED_BLE" }, { services: [SVC] }], optionalServices: [SVC] });
+    const device = await pick();
     panel.device = device;
+    panel.ids = store.get(`ids.${device.id}`, null);
     panel.name = device.name || "panel";
     device.addEventListener("gattserverdisconnected", onDisconnected);
     setState("connecting");
@@ -158,7 +199,7 @@ export async function connect() {
   } catch (e) {
     if (e.name === "NotFoundError") {
       if (panel.state !== "connected") setState("idle");
-      toastError("No panel picked. If it isn't in the list: it takes one connection at a time, so close other tabs or apps using it, then switch the panel off and on.");
+      if (!quiet) toastError("No panel picked. If it isn't in the list: it takes one connection at a time, so close other tabs or apps using it, then switch the panel off and on.");
     } else {
       if (panel.device) { releaseDevice(); onDisconnected(); }
       setState("idle");

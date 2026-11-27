@@ -58,7 +58,7 @@ Example: version query `04 00 05 80` → reply `08 00 05 80 65 00 xx yy` (openip
 | `0xF107` | `1 short / 2 long` | Press the key remotely |
 | `0xF108` | `A5` | Factory settings (the `A5` key avoids accidents) |
 | `0xF109` | – | Saved-settings status, see below |
-| `0xF113` | – | Panel info (101+): reply `width(2) height(2) board device_type` |
+| `0xF113` | – | Panel info (101+): reply `width(2) height(2) board device_type`, from 108 also `family panel_width(2) panel_height(2)`. Width and height are the drawing size (32 × 32 on every board); board 1 = 32 × 32 (row address by GPIO), 2 = 64 × 64; family = the vendor firmware family the build is for (before 108: 3) |
 | `0xF114` | `sub [addr(3)]` | Extra memory chip, read only (104+). sub 0: `id(3) status_as_found status_now ok kib(2) ms(2)` (JEDEC id; a read-speed test); sub 2: `addr_hi` and the 10 bytes at `addr`. Status 0 = no chip |
 | `0xF10A` | `r g b speed flags h w_lo w_hi columns…` | One text strip (older single-message form) |
 | `0xF10B` | see below | Text playlist with effects |
@@ -99,9 +99,11 @@ read it (pypixelcolor `lib/device_info.py` and others; the web UI's copy is `web
 Seen on real panels: `81`, `83`, `85`, `89`, `8F` (more about other panels in [OTHER-PANELS.md](OTHER-PANELS.md)).
 `81`, `82` and `89` also stand for "MECHA" models of the same size, which the vendor's app tells apart only by
 IDs in the Bluetooth advertisement.
-openipixelcolor 101 and later also answer `0xF113` with the exact
-`width(2) height(2)`, the board (1 = P2064AF2) and the type byte (`firmware/src/app/board.h`). Animation files
-carry their size in the header (`w`, `h`); the panel takes only files made for its own size.
+openipixelcolor 101 and later also answer `0xF113` with the drawing size `width(2) height(2)`, the board and the
+type byte; 108 and later add the firmware family and the panel's own size (`firmware/src/app/board.h`). On a
+64 × 64 panel everything is drawn at 32 × 32 and shown at twice the size, so apps make pictures and animations
+at the drawing size. Animation files carry their size in the header (`w`, `h`); the panel takes only files made
+for its drawing size.
 
 ### 0xF109 saved-settings reply
 

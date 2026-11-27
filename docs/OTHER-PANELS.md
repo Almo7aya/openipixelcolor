@@ -1,9 +1,10 @@
 # Other panels
 
-What is known about iPixel Color panels that openipixelcolor doesn't run on yet, collected for a future port
-(see [Porting to another iPixel Color board](../CONTRIBUTING.md#porting-to-another-ipixel-color-board)).
-openipixelcolor doesn't use any of this yet. Sources are listed at the end; facts from other projects are
-described in our own words, no code is copied.
+What is known about iPixel Color panels other than the tested 32 × 32 one: the families openipixelcolor now
+has untested builds for (below, [The MVSilicon families](#the-mvsilicon-families)), and the ones it doesn't run
+on yet, collected for a future port (see
+[Porting to another iPixel Color board](../CONTRIBUTING.md#porting-to-another-ipixel-color-board)). Sources are
+listed at the end; facts from other projects are described in our own words, no code is copied.
 
 ## Boards
 
@@ -11,12 +12,12 @@ described in our own words, no code is copied.
 |---|---|---|---|
 | MVSilicon P2064AF2 (NDS32) | 32 × 32 (this project) | the chip's own 2 MiB flash | none: no programming port, so a build that can't take updates stays |
 | JieLi AC6951C (BR23 family) | a 16 × 32 and a 32 × 16 panel; probably also the 32-wide board mapped in iPixel-CFW #3 | probably an external SPI flash chip (ZBIT ZB25VQ32, 4 MiB) | the flash chip can be read and written with a clip (below) |
-| JieLi, model not known | 48 × 24 (firmware 23.x, updated through JieLi's library, below) | unknown | unknown |
+| JieLi AC635N | 48 × 24 (firmware 23.x, updated through JieLi's library, below) | the chip's 1 MiB flash, in two program banks | JieLi's USB download mode (needs JieLi's USB updater); the second bank may let a failed update fall back (not verified) |
 | unknown | 192 × 32 (firmware 29.x) | unknown | unknown |
 
 The model byte names the size, not the board: two panels of the same size may have different boards (see
-"MECHA" models below). That is why the web app checks the stock firmware's version (3.x) as well as the model
-byte before it installs.
+"MECHA" models below). That is why the web app goes by the stock firmware's family (its major version) as well
+as the model byte before it installs.
 
 ## Firmware families
 
@@ -27,7 +28,7 @@ design, with its own update files.
 | Panel | Model byte | Stock firmware | Takes the update path openipixelcolor uses (`0xC000`) | Source |
 |---|---|---|---|---|
 | 32 × 32, P2064AF2 | `81` | 3.x (3.17) | Yes: it is that firmware's own update path | this project |
-| 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the family updates through JieLi's library on another Bluetooth service (below); the panel never answered `0xC000`, nothing was installed | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12, the app |
+| 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the family updates through JieLi's update service on another Bluetooth service (below; the panel never answered `0xC000`). openipixelcolor installs through that service instead (`firmware-jieli`, untested) | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12, the app |
 | 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried; the app sends an extra start command before updating this family (below) | ipixel-ble, the app |
 
 ## How the iPixel Color app updates each family
@@ -43,13 +44,29 @@ it one of two ways:
 | 28-33, 36, 38-45 | Its own update commands again; the update file is picked with two IDs from the panel's Bluetooth advertisement. Before updating the 29.x family the app sends `05 00 AA 55 02` |
 
 Families 2-16 that update the first way (2, 3, 4, 5, 7, 8, 10, 13, 16) also share the update file format of
-our board: the same byte encoding, and the same bootloader header (`FHD\x03` at `0xD4`) once decoded. So they
-very likely run on the same MVSilicon chip family as the 32 × 32 board, with the same update path: the closest
-candidates for a port. Which panel sizes they are is not known yet.
+our board: the same byte encoding, and the same bootloader header (`FHD\x03` at `0xD4`) once decoded. They run on
+the same MVSilicon chip family as the 32 × 32 board, with the same update path (next section).
 
 The larger and newer families run other firmware, some on JieLi chips. The 48 × 24 went from 23.09 to 23.11
 through JieLi's library. Nothing should be installed on a panel before its family's update path is known (the
-web app installs only on supported panels).
+web app installs only on panels of a family with a build).
+
+## The MVSilicon families
+
+What their vendor firmware shows, studied the same way as the 32 × 32 board's ([HARDWARE.md](HARDWARE.md)). All of
+them use the same update layout (staging at `0x108000`, update record at `0x1FF000`), the same Bluetooth link to
+the module (SPI slave and UART2), the same key, the same LED controller and LED data DMA. openipixelcolor has a
+build for each (`firmware/boards.json`); only family 3 has been tried on a real panel.
+
+| Families | Panel | Model byte | How the panel is driven | RAM their firmware uses |
+|---|---|---|---|---|
+| 3, 8, 13 | 32 × 32 | `81` | 32 rows × 12 brightness slots × 32 pixels (`0x180` bytes a row), one row per DMA load; row address A-E on P1.8-12 from a DMA ring; identical in all three | up to `0x2001921C` (3), `0x200185D4` (8, 13) |
+| 2, 4, 5, 7, 10, 16 | 64 × 64 | `80` (family 2 starts as `00`, the Wi-Fi model) | two RGB data triples (a byte: a pixel of the top half in bits 5-3, the one 32 rows below in bits 2-0), 8 bit planes of 32 lines × 64 pixels, 16 lines (`0x400` bytes) per DMA load, 24 loads a frame (the same 12 slots, each in two halves); the LED controller drives row address A-D, P1.12 is E; shift clock twice as fast, 64 pixels a line | up to `0x2002A2CC` (7) - `0x2002B988` (2, 4) |
+
+Other differences: families 8 and 13 keep fewer items in their own picture store (101 against 200); families 5,
+8, 10, 13 and 16 make P0.31 an output; the default orientation is the same quarter turn as on the 32 × 32 board
+everywhere except families 5, 10 and 16 (one step further). The 64 × 64 builds draw at 32 × 32 and show it at
+twice the size, so every effect, clock face, text, picture and animation works on them as it is.
 
 ## "MECHA" models
 
@@ -86,6 +103,47 @@ sanded off, it was identified by its logo and pin-out):
 - **Tools:** JieLi's AC695N SDK, a partial AC6951 SDK with a Linux download tool, JieLi's tool pages, and
   kagaimiq's jielie notes on the chip family (iPixel-CFW issue #1). JieLi also has an Android app for
   Bluetooth updates; whether these panels accept it is not known.
+
+## The JieLi 48 × 24 panel (family 23)
+
+From the vendor's update file 23.11 (the file the app installs on panels with the IDs `0001` / `15`) and the
+program inside it, read with JieLi's own disassembler. The port that uses these facts is in
+[`firmware-jieli`](../firmware-jieli): built and installable from the web app, not tried on a real panel yet.
+
+- **Chip:** JieLi AC635N ("br23" in JieLi's AC63 SDK) with 1 MiB of flash and two program banks. The program
+  runs from flash at `0x1E00120` and starts with the same start-up code as programs built with JieLi's public
+  AC63 SDK.
+- **Update file (`.ufw`):** a header, a list of entries and their data: four images of the flash (256-byte or
+  4 KiB sectors, two layouts of the reserved areas; the panel's update code picks the one that matches its
+  flash), JieLi's update loader, the build settings and a few small blocks made by JieLi's packing tool.
+  Headers are scrambled with a fixed 16-bit key (`0xFFFF`), the program and the small blocks with this model's
+  key (`0xDB62`). `firmware-jieli/tools/ufw_pack.py` describes the format and rebuilds the vendor's file byte
+  for byte from its parts.
+- **Checks on the panel** (names from the SDK's update library): the product ID in the file must match the
+  panel's (`TR2410R003`), the file's key must match the panel's, and every part carries a CRC16.
+- **LEDs:** one red, one green and one blue data line, driven by the program bit by bit:
+
+  | Signal | Pin |
+  |---|---|
+  | Red, green, blue data | PC0, PC1, PC2 |
+  | Shift clock | PA5 |
+  | Latch | PA2 |
+  | Output enable (high = dark) | PA3 |
+  | Row address A-E | PA6-PA10 |
+
+  48 columns are shifted for each row, the rightmost first. Each of the 24 rows has its own address: rows 0-15
+  use addresses 0-15, rows 16-23 use 24-31. A timer interrupt shows one row of one bit plane at a time; the
+  five top bits of each colour are lit for 100, 200, 400, 800 and 1600 timer ticks.
+- **Other pins:** an external SPI flash chip on SPI2 in the SDK's pin set "B" (clock on USB D+, data out on USB
+  D-, data in on PA13) with chip select PB11 (probably the picture store), a reset key on PB01 (held for 8
+  seconds) and a debug UART named in the settings on PA05 / PB05 (PA05 is the LED clock while the program runs).
+- **Updates:** JieLi's update service on the Bluetooth service `0xAE00`. Both ends first prove they know a
+  fixed link key, with Bluetooth's E1 function and the fixed address `11 22 33 33 22 11` (the key is in JieLi's
+  public SDK). Then packets `FE DC BA | flag | opcode | length | body | EF`: target info (`0x03`), the bytes of
+  the file the panel asks to check (`0xE1`, `0xE2`), update mode (`0xE3`), then the panel asks for the file
+  piece by piece (`0xE8`, `0xE5`) and writes it to its other bank, the result (`0xE6`) and a restart (`0xE7`).
+  The iPixel Color app first sends `04 00 02 C0` on the panel's own command service. `webui/js/jlota.js`
+  does the same.
 
 ## Model byte
 
@@ -143,8 +201,8 @@ panel's details filled in.
 
 - [Issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1): a 48 × 24 panel on stock firmware 23.11.
 - The iPixel Color app for Android, version 3.8.1, and the update files its server hands out: studied for the
-  facts above (how each family updates, the "MECHA" models, frame sizes). Nothing from them is in this
-  repository.
+  facts above (how each family updates, the "MECHA" models, frame sizes, how each MVSilicon family drives its
+  panel). Nothing from them is in this repository.
 - [RigsbyPaul/ipixel-ble](https://github.com/RigsbyPaul/ipixel-ble) (MIT): a Home Assistant integration for
   these panels, tested on 192 × 32 panels.
 - [RigsbyPaul/ipixel-atom-rhythm](https://github.com/RigsbyPaul/ipixel-atom-rhythm): music bars on these panels
@@ -160,6 +218,12 @@ panel's details filled in.
   [#2](https://github.com/lucagoc/iPixel-CFW/issues/2) (USB) and
   [#3](https://github.com/lucagoc/iPixel-CFW/issues/3) (the LED wiring). No licence file: only facts.
 - [kagaimiq/jielie](https://github.com/kagaimiq/jielie) and
-  [kagaimiq/jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool): notes and tools for JieLi chips.
+  [kagaimiq/jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool): notes and tools for JieLi chips,
+  among them the scrambling (`ENC`) and CRC16 that JieLi files use.
+- [Jieli-Tech/fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) (Apache-2.0, with precompiled
+  libraries) and JieLi's toolchain: the AC635N register map, the update library's structure names, and the
+  disassembler used on the family 23 program.
+- [quarkslab/ghidra-jieli](https://github.com/quarkslab/ghidra-jieli) (Apache-2.0): a Ghidra processor
+  module for JieLi's CPUs, used for a first look at the family 23 program.
 
 As of November 2026.

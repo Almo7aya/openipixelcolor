@@ -4,3 +4,6 @@
 Makefile text eol=lf
 *.ld text eol=lf
 *.S text eol=lf
+# JieLi board profiles go into update files byte for byte: never convert them
+firmware-jieli/boards/** -text
+firmware-jieli/sdk.patch -text

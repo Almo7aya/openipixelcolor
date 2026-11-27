@@ -14,11 +14,13 @@ const CLICKS = 5, WITHIN = 1500;                       /* five clicks, each with
 let liveFacts = null;                                  /* the facts in the open menu, kept up to date */
 
 function facts() {
-  const on = !!panel.chWrite, p = fwDebug.panelInfo(), ok = on && fwDebug.canInstall();
+  const on = !!panel.chWrite, p = fwDebug.panelInfo(), ok = on && fwDebug.canInstall(), b = on ? fwDebug.panelBoard() : null;
   return [
     ["Connection", on ? "Connected" : panel.state === "connecting" ? "Connecting" : "Not connected"],
     ["Firmware", !on ? "–" : panel.custom ? `openipixelcolor ${panel.version}${panel.rescue ? " (rescue mode)" : ""}` : `Stock ${panel.version}`],
     ["Model", !on ? "–" : p.model ? `${p.model}, ${size.known ? sizeText() : "size unknown"}` : "Unknown"],
+    ["Board", !on ? "–" : b ? `family ${b.family}, ${b.panel}, ${b.tested ? "tested" : "not tested"}` : `family ${panel.family ?? "?"}, no build`,
+      on && b && !b.tested ? "warn" : null],
     ["Bluetooth module", on && panel.btVersion ? panel.btVersion : "–"],
     ["Health", on && panel.health ? healthText(panel.health) : "–"],
     ["Install", !on ? "–" : ok ? "Allowed" : "Turned off: not supported", on && !ok ? "warn" : null],
@@ -42,6 +44,7 @@ function report() {
     webBluetooth: supported,
     panel: panel.chWrite ? {
       firmware: panel.version, openipixelcolor: panel.custom, rescueMode: panel.rescue, model: p.model,
+      family: panel.family, panel: `${panel.panelW} x ${panel.panelH}`,
       size: `${size.w} x ${size.h}`, sizeKnown: size.known, bluetoothModule: panel.btVersion,
       health: panel.health ? healthText(panel.health) : null, installAllowed: fwDebug.canInstall(),
     } : null,
@@ -84,6 +87,8 @@ export function openDebug() {
         el("div", { class: "dlg-grid" },
           dlgButton("Update dialog", () => fwDebug.previewUpdate(back)),
           dlgButton("Not supported dialog", () => fwDebug.previewNotSupported(back)),
+          dlgButton("Untested panel warning", () => fwDebug.previewRisk(back)),
+          dlgButton("Model check", () => fwDebug.previewCheckIds(back)),
           dlgButton("Stock firmware notice", () => { d.close(); fwDebug.previewStockHint(); }),
           dlgButton("Sample notices", () => { d.close(); sampleNotices(); }))),
       dlgSection("Tools",

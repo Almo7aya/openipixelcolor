@@ -8,7 +8,7 @@ import { panel, send, act } from "../ble.js";
 import { libraryState, libraryPreparing, refreshLibrary, deleteAnimation, ready } from "../library.js";
 import { previewInto } from "../animpreview.js";
 import { READBACK_LEVEL } from "../readback.js";
-import { latest } from "../firmware.js";
+import { latest, connectedBoard } from "../firmware.js";
 
 const K = 1024;
 /* the panel's own flash, in address order; `used` is filled in where it is known */
@@ -28,6 +28,23 @@ const xareas = (animBytes) => [
   { id: "rec",  name: "Marker",     size: 4 * K, note: "Says the chip holds openipixelcolor's animations" },
   { id: "free", name: "Not used",   size: 24 * K, note: "" },
   { id: "anim", name: "Animations", size: animBytes, note: "What you save from Create" },
+];
+
+/* JieLi boards (firmware-jieli): 1 MB in the chip, laid out by JieLi's system as the vendor firmware has it
+   (boards/<model>/board.json); settings, picture and text go to the extra chip, below the animations */
+const JL_AREAS = [
+  { id: "boot",  name: "Bootloader",       size: 0x2200,            note: "From the factory, never changed" },
+  { id: "fw",    name: "Firmware, bank 1", size: 0x7f800 - 0x2200,  note: "One bank holds the running firmware" },
+  { id: "ota",   name: "Firmware, bank 2", size: 0xfcf00 - 0x7f800, note: "The other one takes the next update" },
+  { id: "saved", name: "System settings",  size: 0x2000,            note: "JieLi's system keeps its settings here" },
+  { id: "rec",   name: "Bluetooth data",   size: 0x1100,            note: "The panel's Bluetooth address and keys" },
+];
+const jlXareas = (animBytes) => [
+  { id: "free",  name: "Kept empty",  size: 4 * K,  note: "Where the original firmware lists its pictures: empty, so it has none" },
+  { id: "rec",   name: "Marker",      size: 4 * K,  note: "Says the chip holds openipixelcolor's animations" },
+  { id: "saved", name: "Settings, picture and text", size: 12 * K, note: "Kept when the panel is switched off" },
+  { id: "free",  name: "Not used",    size: 12 * K, note: "" },
+  { id: "anim",  name: "Animations",  size: animBytes, note: "What you save from Create" },
 ];
 
 /* ---- the animation space ---- */
@@ -138,7 +155,16 @@ function renderBar(bar, legend, areas, known, label, st) {
 }
 function renderMemory() {
   const st = libraryState(), ext = !!(st && st.ext && ready());
+  if (ext) $("#stXTitle").textContent = `The extra memory chip: ${Math.round((st.slots * st.slotKb * K + 32 * K) / (K * K))} MB`;
   const animUsed = st && ready() ? st.items.reduce((a, it) => a + Math.ceil(it.size / (st.slotKb * K)) * st.slotKb * K, 0) : null;
+  const b = connectedBoard();
+  if (b && b.chip === "jieli") {
+    $("#stMemTitle").textContent = "The panel's own memory: 1 MB";
+    renderBar($("#stMem"), $("#stMemList"), JL_AREAS, {}, "The panel's 1 MB of flash", st);
+    $("#stXBox").hidden = !ext;
+    if (ext) renderBar($("#stXMem"), $("#stXMemList"), jlXareas(st.slots * st.slotKb * K), { anim: animUsed }, "The extra memory chip", st);
+    return;
+  }
   const fw = latest && panel.custom && panel.version === latest.version ? latest.size : null;
   $("#stMemTitle").textContent = ext ? "The panel's own memory: 2 MB" : "The whole memory: 2 MB";
   renderBar($("#stMem"), $("#stMemList"), ext ? AREAS.map((a) => (a.id === "anim" ? MOVED : a)) : AREAS,
