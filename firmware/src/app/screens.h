@@ -11,6 +11,7 @@
 void screens_logo(void);                                /* the logo, still (README, favicons) */
 void screens_boot(uint32_t t);                          /* t = ms since start, 0..SCREENS_BOOT_MS */
 void screens_welcome(uint32_t now);                     /* first start: until something is chosen */
+uint32_t screens_welcome_loop(void);                    /* ms: it repeats after this long (depends on the size) */
 void screens_update(fb_t *fb, uint32_t now, uint32_t done, uint32_t total);   /* firmware update */
 void screens_connected(uint32_t t);                     /* t = ms since the app connected */
 /* an animation upload: done of total bytes; done_ms >= 0: finished that long ago ("saved") */

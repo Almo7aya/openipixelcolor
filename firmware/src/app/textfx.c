@@ -1,7 +1,9 @@
 /* Text engine - see textfx.h. Effects after MD_Parola (scroll, wipe, opening/closing, blinds, dissolve, mesh,
  * slice, grow, fade) plus drop, zoom, rain/melt, explode, laser, flip and matrix; hold effects; colour modes;
- * shadow/outline/glow/rails; any animation as a dimmed background (drawn in its own frame buffer so effects
- * with trails keep working); live time/date tokens in the panel font. Integer maths only. */
+ * shadow/outline/glow/rails; any animation as a dimmed background (drawn into the frame itself and dimmed
+ * there: no second frame buffer, so effects with trails keep shorter ones); live time/date tokens in the
+ * panel font. Laid out for the drawing size (GFX_W x GFX_H): text narrower than the panel is centred, wider
+ * text pans or scrolls across the full width, rows are aligned in the panel's height. Integer maths only. */
 #include "textfx.h"
 #include "gfx.h"
 #include "effects.h"
@@ -29,8 +31,6 @@ static tlist_t L;
 static uint16_t fcols[FCOLS];                 /* panel-font message, rendered with its tokens */
 static int fw, fh;
 static uint32_t fnext;
-
-static fb_t bgfb;                             /* background animation keeps its own frame */
 
 static struct {
     uint8_t cur, phase, rep, fx_in, fx_out, live, marquee;
@@ -237,12 +237,12 @@ static uint32_t fx_ms(int fx, const uint8_t *st) { return fx == FX_NONE ? 0u : 1
 static void geometry(const tmsg_t *m)
 {
     const uint8_t *st = m->st;
-    R.win = R.w < 32 ? R.w : 32;
+    R.win = R.w < GFX_W ? R.w : GFX_W;
     int al = st[12] & 3;
-    R.y0 = al == 1 ? 1 : al == 2 ? 31 - R.h : (32 - R.h) / 2;
-    if (R.y0 < 0) R.y0 = 0;
-    R.x0 = R.w < 32 ? (32 - R.w) / 2 : 0;
-    R.marquee = (uint8_t)(R.w > 32 && (R.fx_in == FX_SCROLL_L || R.fx_in == FX_SCROLL_R));
+    R.y0 = al == 1 ? 1 : al == 2 ? GFX_H - 1 - R.h : (GFX_H - R.h) / 2;
+    if (R.h > GFX_H - 2) R.y0 = (GFX_H - R.h) / 2;       /* no room for a margin (14 px text on 16 rows): the middle */
+    R.x0 = R.w < GFX_W ? (GFX_W - R.w) / 2 : 0;
+    R.marquee = (uint8_t)(R.w > GFX_W && (R.fx_in == FX_SCROLL_L || R.fx_in == FX_SCROLL_R));
     int np = 0, gap = 1;
     for (int c = 0; c < R.w; c++) { if (colbits(m, c)) { if (gap) np++; gap = 0; } else gap = 1; }
     R.npieces = np ? np : 1;
@@ -251,8 +251,8 @@ static void geometry(const tmsg_t *m)
 static uint32_t hold_ms(const uint8_t *st)
 {
     uint32_t pause = st[11] ? (uint32_t)st[11] * 250u : 2000u, pps = (uint32_t)pps_of(st);
-    if (R.marquee) return (uint32_t)(R.w + 32) * 1000u / pps;
-    if (R.w > 32)  return 700u + (uint32_t)(R.w - 32) * 1000u / pps + pause;
+    if (R.marquee)    return (uint32_t)(R.w + GFX_W) * 1000u / pps;
+    if (R.w > GFX_W)  return 700u + (uint32_t)(R.w - GFX_W) * 1000u / pps + pause;
     return pause;
 }
 
@@ -302,27 +302,27 @@ static int apply_fx(int fx, int out, int p, int k, int c, int r, int piece, int 
     int W = R.win, H = R.h, q = out ? 1000 - p : p;
     uint32_t hh = hsh((uint32_t)c, (uint32_t)r);
     switch (fx) {
-    case FX_SCROLL_L: *x += out ? -p * (R.x0 + W) / 1000 : (1000 - p) * (32 - R.x0) / 1000; return 1;
-    case FX_SCROLL_R: *x += out ? p * (32 - R.x0) / 1000 : -(1000 - p) * (R.x0 + W) / 1000; return 1;
-    case FX_SCROLL_U: *y += out ? -p * (R.y0 + H) / 1000 : (1000 - p) * (32 - R.y0) / 1000; return 1;
-    case FX_SCROLL_D: *y += out ? p * (32 - R.y0) / 1000 : -(1000 - p) * (R.y0 + H) / 1000; return 1;
+    case FX_SCROLL_L: *x += out ? -p * (R.x0 + W) / 1000 : (1000 - p) * (GFX_W - R.x0) / 1000; return 1;
+    case FX_SCROLL_R: *x += out ? p * (GFX_W - R.x0) / 1000 : -(1000 - p) * (R.x0 + W) / 1000; return 1;
+    case FX_SCROLL_U: *y += out ? -p * (R.y0 + H) / 1000 : (1000 - p) * (GFX_H - R.y0) / 1000; return 1;
+    case FX_SCROLL_D: *y += out ? p * (GFX_H - R.y0) / 1000 : -(1000 - p) * (R.y0 + H) / 1000; return 1;
     case FX_TYPE: case FX_WIPE: case FX_LASER: { int kk = rtl ? W - 1 - k : k; return kk * 1000 < q * W; }
     case FX_OPEN:   return iabs(2 * k - (W - 1)) * 1000 < q * W;
     case FX_CLOSE: { int d = k < W - 1 - k ? k : W - 1 - k; return 2 * d * 1000 < q * W; }
     case FX_BLINDS: return (k % 4) * 1000 < q * 4;
     case FX_DISSOLVE: return (int)(hh % 1000u) < q;
     case FX_MESH:
-        if (k & 1) *y += (out ? p : 1000 - p) * (32 - R.y0) / 1000;
+        if (k & 1) *y += (out ? p : 1000 - p) * (GFX_H - R.y0) / 1000;
         else       *y -= (out ? p : 1000 - p) * (R.y0 + H) / 1000;
         return 1;
     case FX_SLICE: {
         int lp = clampi((p * (W + 6) / 1000 - k) * 1000 / 6, 0, 1000);
-        if (!out) *x += (1000 - lp) * (32 - *x) / 1000; else *x -= lp * (*x + 1) / 1000;
+        if (!out) *x += (1000 - lp) * (GFX_W - *x) / 1000; else *x -= lp * (*x + 1) / 1000;
         return 1; }
     case FX_DROP: {
         int lp = clampi((p * (R.npieces + 1) - piece * 1000) / 2, 0, 1000);
         if (!out) { int e = lp < 700 ? lp * lp / 490 : 1000 - (lp - 700) * (1000 - lp) / 190; *y -= (1000 - e) * (R.y0 + H + 2) / 1000; }
-        else *y += lp * lp / 1000 * (33 - R.y0) / 1000;
+        else *y += lp * lp / 1000 * (GFX_H + 1 - R.y0) / 1000;
         return 1; }
     case FX_GROW_U: return (H - 1 - r) * 1000 < q * H;
     case FX_GROW_D: return r * 1000 < q * H;
@@ -341,16 +341,16 @@ static int apply_fx(int fx, int out, int p, int k, int c, int r, int piece, int 
             return 1;
         }
         if (fx == FX_MATRIX && lp) *green = 1;
-        *y += lp * lp / 1000 * (33 - *y) / 1000;
-        return *y < 32; }
-    case FX_EXPLODE: {
-        int ox = (int)(hh % 48u) - 8, oy = (int)((hh >> 8) % 48u) - 8;
+        *y += lp * lp / 1000 * (GFX_H + 1 - *y) / 1000;
+        return *y < GFX_H; }
+    case FX_EXPLODE: {                                       /* from / to points all over the panel and 8 px around */
+        int ox = (int)(hh % (GFX_W + 16u)) - 8, oy = (int)((hh >> 8) % (GFX_H + 16u)) - 8;
         if (!out) {
             if (!p) return 0;
             int e = 1000 - (1000 - p) * (1000 - p) / 1000;
             *x = ox + (*x - ox) * e / 1000; *y = oy + (*y - oy) * e / 1000;
         } else {
-            *x += ((*x - 15) * 3 + ox - 16) * p / 1000; *y += ((*y - 15) * 3 + oy - 16) * p / 1000;
+            *x += ((*x - (GFX_W / 2 - 1)) * 3 + ox - GFX_W / 2) * p / 1000; *y += ((*y - (GFX_H / 2 - 1)) * 3 + oy - GFX_H / 2) * p / 1000;
             *a = *a * (1000 - p) / 1000;
         }
         return 1; }
@@ -372,7 +372,7 @@ static void apply_hold(int hold, int holding, uint32_t now, int c, int r, int pi
     case H_WAVE:    *y += ((int)sin8[(uint8_t)(c * 14 + now / 4)] - 128) * 2 / 127; break;
     case H_BOUNCE:  *y -= ((int)sin8[(uint8_t)((now / 4) & 127)] - 128) * 3 / 127; break;
     case H_SHAKE: { uint32_t h = hsh(now / 60, 7); *x += (int)(h & 1) - (int)((h >> 1) & 1); *y += (int)((h >> 2) & 1) - (int)((h >> 3) & 1); break; }
-    case H_SHINE: { int pos = (int)((now / 25) % 80u) - 20, b = *x + *y - pos; if (b >= 0 && b < 3) *white = 200; break; }
+    case H_SHINE: { int pos = (int)((now / 25) % (GFX_W + GFX_H + 16u)) - 20, b = *x + *y - pos; if (b >= 0 && b < 3) *white = 200; break; }
     case H_SPARKLE: if (hsh((uint32_t)(c * 31 + r), now / 90) % 17u == 0) *white = 255; break;
     case H_FLICKER: if (holding && hsh(now / 70, 3) % 9u == 0) *a = *a / 4; break;
     case H_JELLY:   *y += ((int)sin8[(uint8_t)(piece * 50 + now / 3)] - 128) * 2 / 127; break;
@@ -408,14 +408,11 @@ static rgb_t text_color(const uint8_t *st, int c, int r, int x, int y, int piece
 static void background(const uint8_t *st, uint32_t now)
 {
     unsigned bg = st[13], dim = st[14] ? st[14] : 90;
-    fb_t *f = gfx_fb();
-    if (bg >= 2 && bg - 2u < effect_count) {
-        gfx_target(&bgfb);
+    if (bg >= 2 && bg - 2u < effect_count) {            /* drawn into the frame, then dimmed in place */
         effects[bg - 2].frame(now);
-        gfx_target(f);
-        const uint8_t *s = &bgfb[0][0][0];
-        uint8_t *d = &(*f)[0][0][0];
-        for (unsigned i = 0; i < sizeof bgfb; i++) d[i] = (uint8_t)(s[i] * dim / 256u);
+        gfx_noclip();
+        uint8_t *d = &(*gfx_fb())[0][0][0];
+        for (unsigned i = 0; i < sizeof(fb_t); i++) d[i] = (uint8_t)(d[i] * dim / 256u);
     } else if (bg == 1) {
         gfx_fill(gfx_scale(RGB(st[7], st[8], st[9]), (uint8_t)(dim > 255 ? 255 : dim)));
     } else {
@@ -440,27 +437,27 @@ void textfx_render(uint32_t now)
     }
     background(st, now);
     int decor = st[12] >> 4, rtl = (st[12] >> 2) & 1, hold = st[1];
-    if (decor & D_RAILS)
-        for (int i = 0; i < 32; i++) {
+    if (decor & D_RAILS)                                     /* across the panel, where they fit */
+        for (int i = 0; i < GFX_W; i++) {
             if (R.y0 - 3 >= 0) gfx_px(i, R.y0 - 3, gfx_hsv((uint8_t)(i * 8 + now / 10), 255, 60));
-            if (R.y0 + R.h + 2 < 32) gfx_px(i, R.y0 + R.h + 2, gfx_hsv((uint8_t)(i * 8 - now / 10), 255, 60));
+            if (R.y0 + R.h + 2 < GFX_H) gfx_px(i, R.y0 + R.h + 2, gfx_hsv((uint8_t)(i * 8 - now / 10), 255, 60));
         }
     if (R.phase == PH_GAP) return;
 
     uint32_t t = now - R.t0;
     int p = R.dur ? clampi((int)(t * 1000u / R.dur), 0, 1000) : 1000;
     int pps = pps_of(st), x0 = R.x0, view = 0, c_lo, c_hi;
-    if (R.marquee) {
+    if (R.marquee) {                                         /* in at one edge, out at the other */
         int travel = (int)(t * (uint32_t)pps / 1000u);
-        x0 = R.fx_in == FX_SCROLL_L ? 32 - travel : -R.w + travel;
-        c_lo = clampi(-x0 - 3, 0, R.w); c_hi = clampi(35 - x0, 0, R.w);
+        x0 = R.fx_in == FX_SCROLL_L ? GFX_W - travel : -R.w + travel;
+        c_lo = clampi(-x0 - 3, 0, R.w); c_hi = clampi(GFX_W + 3 - x0, 0, R.w);
     } else {
-        if (R.w > 32) {
+        if (R.w > GFX_W) {                                   /* wider than the panel: the view pans along it */
             int v = 0;
             if (R.phase == PH_HOLD) v = t > 700 ? (int)((t - 700) * (uint32_t)pps / 1000u) : 0;
-            else if (R.phase == PH_OUT) v = R.w - 32;
-            v = clampi(v, 0, R.w - 32);
-            view = rtl ? (R.w - 32) - v : v;
+            else if (R.phase == PH_OUT) v = R.w - GFX_W;
+            v = clampi(v, 0, R.w - GFX_W);
+            view = rtl ? (R.w - GFX_W) - v : v;
         }
         c_lo = view; c_hi = view + R.win;
     }
@@ -507,7 +504,7 @@ void textfx_render(uint32_t now)
         else if (fx == FX_WIPE) gfx_rect(ex, R.y0 - 1, 2, R.h + 2, RGB(255, 255, 255), 1);
         else {
             int ty = R.y0 + (int)(hsh(now / 40, 11) % (uint32_t)R.h);
-            gfx_line(rtl ? 0 : 31, 0, ex, ty, RGB(255, 40, 40));
+            gfx_line(rtl ? 0 : GFX_W - 1, 0, ex, ty, RGB(255, 40, 40));
             gfx_px(ex, ty, RGB(255, 255, 255));
         }
     }
