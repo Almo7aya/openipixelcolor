@@ -3,12 +3,15 @@
 edge), supersampled 8x8 per pixel. Prints an ASCII preview of each size. For the fan-made animations in
 firmware/src/app/fx_finals.c; THE FINALS and its emblem belong to Embark Studios.
 
+Sizes: big (32 x 32 panels and others with 17 rows to spare), small, mid (16-row strips) and huge (32-row
+strips). A row is (w + 31) // 32 words, the first holding the leftmost pixels (emblem.h).
+
 usage: python tools/gen_emblem.py [--write]      (writes firmware/src/app/emblem.c)
 """
 import sys
 from pathlib import Path
 
-SIZES = {"big": (28, 17), "small": (18, 11)}
+SIZES = {"big": (28, 17), "small": (18, 11), "mid": (26, 16), "huge": (49, 30)}
 
 
 def inside(u, v, gap=0.62):
@@ -48,8 +51,15 @@ def main():
         for r in rows:
             print("".join("#" if b else "." for b in r))
         vals = [sum(1 << (w - 1 - x) for x, b in enumerate(r) if b) for r in rows]
-        out.append(f"const uint32_t emblem_{name}[{h}] = {{")
-        out.append("    " + ", ".join(f"0x{v:07X}" for v in vals))
+        words = (w + 31) // 32
+        if words == 1:
+            out.append(f"const uint32_t emblem_{name}[{h}] = {{")
+            out.append("    " + ", ".join(f"0x{v:07X}" for v in vals))
+        else:                                       # one row a line, its words left to right
+            out.append(f"const uint32_t emblem_{name}[{h} * {words}] = {{")
+            for v in vals:
+                out.append("    " + ", ".join(f"0x{(v >> (32 * (words - 1 - k))) & 0xFFFFFFFF:08X}"
+                                              for k in range(words)) + ",")
         out.append("};")
     if "--write" in sys.argv:
         p = Path(__file__).resolve().parent.parent / "firmware" / "src" / "app" / "emblem.c"
