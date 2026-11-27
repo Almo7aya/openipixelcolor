@@ -97,6 +97,8 @@ read it (pypixelcolor `lib/device_info.py` and others; the web UI's copy is `web
 | `89` | 48×24 | | | | |
 
 Seen on real panels: `81`, `83`, `85`, `89`, `8F` (more about other panels in [OTHER-PANELS.md](OTHER-PANELS.md)).
+`81`, `82` and `89` also stand for "MECHA" models of the same size, which the vendor's app tells apart only by
+IDs in the Bluetooth advertisement.
 openipixelcolor 101 and later also answer `0xF113` with the exact
 `width(2) height(2)`, the board (1 = P2064AF2) and the type byte (`firmware/src/app/board.h`). Animation files
 carry their size in the header (`w`, `h`); the panel takes only files made for its own size.

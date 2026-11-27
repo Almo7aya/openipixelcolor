@@ -11,26 +11,60 @@ described in our own words, no code is copied.
 |---|---|---|---|
 | MVSilicon P2064AF2 (NDS32) | 32 × 32 (this project) | the chip's own 2 MiB flash | none: no programming port, so a build that can't take updates stays |
 | JieLi AC6951C (BR23 family) | a 16 × 32 and a 32 × 16 panel; probably also the 32-wide board mapped in iPixel-CFW #3 | probably an external SPI flash chip (ZBIT ZB25VQ32, 4 MiB) | the flash chip can be read and written with a clip (below) |
-| unknown | 48 × 24, 192 × 32 | unknown | unknown |
+| JieLi, model not known | 48 × 24 (firmware 23.x, updated through JieLi's library, below) | unknown | unknown |
+| unknown | 192 × 32 (firmware 29.x) | unknown | unknown |
 
-The model byte names the size, not the board: two panels of the same size may have different boards. That is
-why the web app checks the stock firmware's version (3.x) as well as the model byte before it installs.
+The model byte names the size, not the board: two panels of the same size may have different boards (see
+"MECHA" models below). That is why the web app checks the stock firmware's version (3.x) as well as the model
+byte before it installs.
 
 ## Firmware families
 
 The stock firmware reports its version in the `0x8005` reply (bytes 4-5 the main chip, 6-7 the Bluetooth
-module, each shown as major.minor).
+module, each shown as major.minor). The major number names the firmware family: each family is one board
+design, with its own update files.
 
 | Panel | Model byte | Stock firmware | Takes the update path openipixelcolor uses (`0xC000`) | Source |
 |---|---|---|---|---|
 | 32 × 32, P2064AF2 | `81` | 3.x (3.17) | Yes: it is that firmware's own update path | this project |
-| 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the panel never answered `0xC000`, nothing was installed | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12 |
-| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried | ipixel-ble |
+| 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the family updates through JieLi's library on another Bluetooth service (below); the panel never answered `0xC000`, nothing was installed | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12, the app |
+| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried; the app sends an extra start command before updating this family (below) | ipixel-ble, the app |
 
-The larger panels run another firmware line, probably on another chip with another bootloader. The 48 × 24
-went from 23.09 to 23.11, so the iPixel Color app does update that family over Bluetooth: a recording of such
-an update (an Android Bluetooth log, see pypixelcolor's guide below) would show how. Nothing should be
-installed on these panels before their update path is known (the web app installs only on supported panels).
+## How the iPixel Color app updates each family
+
+From the iPixel Color app for Android (version 3.8.1). The app turns the version into one number,
+major × 100 + minor (3.17 → 317), asks the vendor's update server for that family's newest file, and installs
+it one of two ways:
+
+| Families (major) | How the app installs an update |
+|---|---|
+| 2, 3, 4, 5, 7, 8, 10, 13, 16 | Its own update commands on the normal command service: the first is `0D 00 00 C0 <blocks> <CRC32> <size>`, the same announce (`0xC000`) openipixelcolor uses |
+| 11, 12, 14, 15, 17, 18, 19, 21-27 | JieLi's update library, on the Bluetooth service `AE00` (write `AE01`, notify `AE02`) |
+| 28-33, 36, 38-45 | Its own update commands again; the update file is picked with two IDs from the panel's Bluetooth advertisement. Before updating the 29.x family the app sends `05 00 AA 55 02` |
+
+Families 2-16 that update the first way (2, 3, 4, 5, 7, 8, 10, 13, 16) also share the update file format of
+our board: the same byte encoding, and the same bootloader header (`FHD\x03` at `0xD4`) once decoded. So they
+very likely run on the same MVSilicon chip family as the 32 × 32 board, with the same update path: the closest
+candidates for a port. Which panel sizes they are is not known yet.
+
+The larger and newer families run other firmware, some on JieLi chips. The 48 × 24 went from 23.09 to 23.11
+through JieLi's library. Nothing should be installed on a panel before its family's update path is known (the
+web app installs only on supported panels).
+
+## "MECHA" models
+
+Some model bytes stand for two products. The app tells them apart by two IDs in the manufacturer data of the
+panel's Bluetooth advertisement (a 4-digit and a 2- or 3-digit number):
+
+| Model byte | Usual model | With IDs `0001` / `55`, `56` or `57` |
+|---|---|---|
+| `81` | 32 × 32 | `55`: a 32 × 32 "MECHA" model |
+| `82` | 32 × 16 | `56`: a 16 × 32 "MECHA" model |
+| `89` | 48 × 24 | `57`: a 48 × 24 "MECHA" model |
+| `94` | 16 × 16 "MECHA" | (always) |
+
+Web Bluetooth can't read the advertisement without an experimental browser feature, so the web app can't tell
+these apart yet.
 
 ## JieLi boards
 
@@ -62,9 +96,9 @@ from ipixel-atom-rhythm).
 ## The reply to the time command (`0x8001`)
 
 - Byte 4 is the model byte.
-- Byte 10 is a password flag: `FF` means no password. Only the iPixel Color app checks the password: the
-  panel still takes commands, the password travels in plain text, and the clear command removes it
-  (pypixelcolor #63).
+- Byte 10 is a password flag: the app treats `1` as "password set" (`FF` is seen when there is none). Only the
+  iPixel Color app checks the password: the panel still takes commands, the password travels in plain text,
+  and the clear command removes it (pypixelcolor #63).
 - Some panels don't always answer it. ipixel-atom-rhythm asks again every 2 s, for up to 6 s, before it sends
   anything else. The web app asks once and waits 4 s.
 
@@ -78,7 +112,8 @@ little-endian, and every command starts with its 2-byte length.
   picture, `03 00` GIF), option (1: 0 first frame, 2 the next ones), total payload length (4), CRC32 of the
   whole payload (4), a marker (1: 2 for a GIF, else 0) and the save slot (1). Pictures are PNG files and GIFs
   are GIF files at the panel's size. The panel answers each frame with 5 bytes starting `05`; the last byte is
-  0 invalid command, 1 next frame, 2 no space, 3 complete.
+  0 invalid command, 1 next frame, 2 no space, 3 complete. The app uses 12288-byte frames for models `00`,
+  `80` and `81`, and 4096-byte frames for the others.
 - **Live frames** (shown, not saved): first `05 00 04 01 01` (live drawing on; `… 00` turns it off), then raw
   RGB, 3 bytes a pixel, row by row from the top, in blocks of at most 12288 bytes:
   `<length> 00 00 <0 first block, 2 the next ones> <width × height × 3, 4 bytes> <RGB>`. The panel answers
@@ -107,6 +142,9 @@ panel's details filled in.
 ## Sources
 
 - [Issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1): a 48 × 24 panel on stock firmware 23.11.
+- The iPixel Color app for Android, version 3.8.1, and the update files its server hands out: studied for the
+  facts above (how each family updates, the "MECHA" models, frame sizes). Nothing from them is in this
+  repository.
 - [RigsbyPaul/ipixel-ble](https://github.com/RigsbyPaul/ipixel-ble) (MIT): a Home Assistant integration for
   these panels, tested on 192 × 32 panels.
 - [RigsbyPaul/ipixel-atom-rhythm](https://github.com/RigsbyPaul/ipixel-atom-rhythm): music bars on these panels
