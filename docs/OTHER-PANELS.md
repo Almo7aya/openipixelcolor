@@ -28,7 +28,7 @@ design, with its own update files.
 |---|---|---|---|---|
 | 32 × 32, P2064AF2 | `81` | 3.x (3.17) | Yes: it is that firmware's own update path | this project |
 | 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the family updates through JieLi's update service on another Bluetooth service (below; the panel never answered `0xC000`). openipixelcolor installs through that service instead (`firmware-jieli`, untested) | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12, the app |
-| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried; the app sends an extra start command before updating this family (below). Its program has no JieLi update service either, so openipixelcolor can't install over it yet | ipixel-ble, the app, the 29.12 file |
+| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried. A separate Bluetooth chip, and an update the panel pulls piece by piece after `05 00 AA 55 02` (below); openipixelcolor's build for it doesn't talk to that chip yet, so it isn't released | ipixel-ble, the app, the 29.12 file |
 
 ## How the iPixel Color app updates each family
 
@@ -40,7 +40,7 @@ it one of two ways:
 |---|---|
 | 2, 3, 4, 5, 7, 8, 10, 13, 16 | Its own update commands on the normal command service: the first is `0D 00 00 C0 <blocks> <CRC32> <size>`, the same announce (`0xC000`) openipixelcolor uses |
 | 11, 12, 14, 15, 17, 18, 19, 21-27 | JieLi's update library, on the Bluetooth service `AE00` (write `AE01`, notify `AE02`) |
-| 28-33, 36, 38-45 | Its own update commands again; the update file is picked with two IDs from the panel's Bluetooth advertisement. Before updating the 29.x family the app sends `05 00 AA 55 02` |
+| 28-33, 36, 38-45 | Its own update commands again; the update file is picked with two IDs from the panel's Bluetooth advertisement. For the 29.x family the app sends `05 00 AA 55 02` and the panel then asks for the file piece by piece (below) |
 
 Families 2-16 that update the first way (2, 3, 4, 5, 7, 8, 10, 13, 16) also share the update file format of
 our board: the same byte encoding, and the same bootloader header (`FHD\x03` at `0xD4`) once decoded. They run on
@@ -148,6 +148,17 @@ All four share the chip, the flash layout, the model key and JieLi's update sche
   does the same.
 - **32 × 16 and 96 × 16:** the same pins as the 48 × 24, 16 rows at addresses 0-15. The stock firmware uses
   eight bit planes, the lower four lit only while the next row's data is being shifted in.
+- **192 × 32, Bluetooth and updates:** this board's AC635N doesn't run Bluetooth: a separate Bluetooth chip
+  (the "BT" version the panel reports) talks to it over a fast UART on PB9/PB10, with SPI1 for larger data.
+  The app updates it by writing `05 00 AA 55 02` to the command characteristic: the panel blanks its screen,
+  echoes the five bytes and hands the link to JieLi's standard UART update code. From then on the panel asks
+  for the parts of the `.ufw` it needs: a 12-byte notification `0C 00 A5 5A <offset u32> <length u32>`, which
+  the app answers with `<length + 12 u16> A5 5A`, the same eight bytes and that many bytes of the file (in
+  writes of up to 509 bytes). It reads only the header, the flash image that matches its flash and that
+  image's program area, writes them to the bank that isn't running, checks it and restarts;
+  `05 00 AA 55 01` means it worked. It checks the product ID (`TR2412R011`), the key and the CRCs, not who
+  made the file. (From the app and the 29.12 program; how the Bluetooth chip turns the panel's UART frames
+  into these notifications is inferred.)
 - **192 × 32:** two data lines per colour: PC0-PC2 for the top 16 rows, PC3-PC5 for the bottom 16, 16 row
   addresses. The stock firmware reads PB7 at start: held low, the chip's parallel port sends a row's bytes
   (one per column, the colour bits on its data lines D2-D7, which are PC0-PC5) with its write strobe on PA12 as

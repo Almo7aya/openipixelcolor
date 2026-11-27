@@ -37,10 +37,15 @@ expects from a panel.
 | `tr2412r011` | 192 × 32 (sold as 32 × 192) | JieLi AC635N, 1 MiB flash | 29.x (CID 0001, PID 22) | two per colour, 16 row addresses; parallel port or CPU clock (PB7) |
 
 Other models share some of these firmware families (17.06, 18.17 and 29.08 are other boards): the web app only
-offers a build to a panel whose IDs match. The 192 × 32's stock firmware has no JieLi update service (the iPixel
-Color app updates it with its own commands), so the web app can't install over it yet. It also has less memory to
-spare than the others: the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants,
-maze) are left out on it (`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
+offers a build to a panel whose IDs match.
+
+**The 192 × 32 isn't released yet.** On that board Bluetooth is a separate chip, linked to the AC635N by a UART
+and SPI (docs/OTHER-PANELS.md); the build still runs Bluetooth on the AC635N itself, as the other three boards
+do, so on this panel it would have no Bluetooth at all. It is built (`release: false` in
+`../firmware/boards.json`: not published, not offered by the web app) and everything it draws is ready; it needs
+the link to that chip, and the update path through it, before anyone tries it. It also has less memory to spare
+than the others: the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants, maze) are
+left out on it (`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
 
 ## Building
 

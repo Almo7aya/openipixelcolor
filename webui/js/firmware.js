@@ -27,7 +27,6 @@ const FALLBACK_BOARDS = [
   { family: 17, chip: "jieli", panel: "32x16", models: [0x82], tested: false, ids: "0001/06", key: 0xdb62, pid: "TR2311R003" },
   { family: 18, chip: "jieli", panel: "96x16", models: [0x84], tested: false, ids: "0001/07", key: 0xdb62, pid: "TR2311R002" },
   { family: 23, chip: "jieli", panel: "48x24", models: [0x89], tested: false, ids: "0001/15", key: 0xdb62, pid: "TR2410R003" },
-  { family: 29, chip: "jieli", panel: "192x32", models: [0x8f], tested: false, ids: "0001/22", key: 0xdb62, pid: "TR2412R011", from_stock: false },
 ];
 const boards = () => {
   const list = latest && latest.boards ? [...latest.boards] : [];
@@ -50,7 +49,7 @@ const fitsModel = (b) => !!b && (b.models || []).includes(panel.type);
 const canInstall = () => {
   if (panel.custom) return true;
   const b = panelBoard();
-  return fitsModel(b) && b.from_stock !== false && (!b.ids || panel.ids === b.ids);   /* from_stock: boards.json */
+  return fitsModel(b) && (!b.ids || panel.ids === b.ids);
 };
 /* a stock panel whose family other models share, not checked yet: the board to check it for */
 const idsToCheck = () => {

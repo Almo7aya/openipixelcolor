@@ -18,7 +18,8 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BOARDS = json.load(open(os.path.join(ROOT, "firmware", "boards.json"), encoding="utf-8"))["boards"]
+ALL_BOARDS = json.load(open(os.path.join(ROOT, "firmware", "boards.json"), encoding="utf-8"))["boards"]
+BOARDS = [b for b in ALL_BOARDS if b.get("release", True)]           # what a release publishes
 DISCLAIMER = ("Only the boards marked tested have been tried on a real panel. Installing a build for an untested "
               "panel is at your own risk: it was made from what that panel's own firmware does, and if it doesn't "
               "start, the panel may not be recoverable without a programmer.")
@@ -30,7 +31,7 @@ def jieli(b):
 
 def tag(b):
     """chip and panel size, and the family where other boards share both: mvsilicon-32x32-v3, jieli-48x24"""
-    twins = sum(1 for x in BOARDS if x["chip"] == b["chip"] and x["panel"] == b["panel"])
+    twins = sum(1 for x in ALL_BOARDS if x["chip"] == b["chip"] and x["panel"] == b["panel"])
     return f"{b['chip']}-{b['panel']}" + (f"-v{b['family']}" if twins > 1 else "")
 
 
