@@ -496,15 +496,28 @@ static int decode_frame(void)
     return 0;
 }
 
+#define SX(v) ((v) * GFX_W / 32)                            /* a 32 x 32 position at the drawing size */
+#define SY(v) ((v) * GFX_H / 32)
 static void draw_empty(uint32_t now, int preparing)
 {
     rgb_t c = gfx_hsv((uint8_t)(now / 40u), 120, 90);
     const char *t = preparing ? "WAIT" : "NO ANIM";
+    int tw = gfx_tiny_width(t);
     gfx_fill(0);
-    gfx_rect(6, 5, 20, 14, c, 0);                           /* a film frame */
-    for (int y = 7; y < 18; y += 3) { gfx_px(8, y, c); gfx_px(23, y, c); }
-    if (preparing) gfx_rect(10, 11, (int)(now / 150u % 12u), 2, c, 1);   /* busy */
-    gfx_tiny_text((32 - gfx_tiny_width(t)) / 2, 23, t, RGB(110, 110, 120));
+    if (GFX_W < 2 * GFX_H && GFX_H >= 24) {                 /* a film frame over the words */
+        gfx_rect(SX(6), SY(5), SX(20), SY(14), c, 0);
+        for (int y = SY(7); y < SY(18); y += 3) { gfx_px(SX(8), y, c); gfx_px(SX(23), y, c); }
+        if (preparing) gfx_rect(SX(10), SY(11), SX((int)(now / 150u % 12u)), 2, c, 1);   /* busy */
+        gfx_tiny_text((GFX_W - tw) / 2, SY(23), t, RGB(110, 110, 120));
+        return;
+    }
+    /* a strip: a film strip along it with the words in the middle frame; it runs while busy */
+    int run = preparing ? (int)(now / 120u % 3u) : 0, mid = tw + 8, fw = GFX_H * 3 / 2;
+    gfx_rect(0, 0, GFX_W, GFX_H, c, 0);
+    for (int x = 2 + run; x < GFX_W - 2; x += 3) { gfx_px(x, 2, c); gfx_px(x, GFX_H - 3, c); }   /* sprocket holes */
+    for (int x = (GFX_W - mid) / 2; x > 2; x -= fw) gfx_rect(x, 4, 1, GFX_H - 8, c, 1);         /* frame edges */
+    for (int x = (GFX_W + mid) / 2; x < GFX_W - 3; x += fw) gfx_rect(x, 4, 1, GFX_H - 8, c, 1);
+    gfx_tiny_text((GFX_W - tw) / 2, (GFX_H - 5) / 2, t, RGB(110, 110, 120));
 }
 
 void anim_draw(uint32_t now, unsigned speed10)

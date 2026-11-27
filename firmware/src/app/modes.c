@@ -8,6 +8,7 @@
 #include "fwinfo.h"
 #include "anim.h"
 #include "screens.h"
+#include "fx_util.h"
 
 #define TEXT_MAX MODES_TEXT_MAX
 
@@ -62,7 +63,7 @@ void modes_set(unsigned mode, unsigned arg, uint32_t now)
     case MODE_EFFECT: start_effect(arg, now); break;
     case MODE_CLOCK:  S.clock_style = (uint8_t)(arg % CLOCK_STYLES); break;
     case MODE_TEXT:
-        S.text_x_q8 = 32 << 8;
+        S.text_x_q8 = GFX_W << 8;                     /* in from the right edge */
         if (S.text_kind) textfx_start(now);
         S.text_last = now;
         break;
@@ -220,40 +221,84 @@ static void enter_saved_mode(uint32_t now)
 /* ------------------------------------------------------------------------------------------------ */
 static void draw_rails(int y1, int y2, uint32_t now)
 {
-    for (int i = 0; i < 32; i++) {                        /* thin animated rails */
+    for (int i = 0; i < GFX_W; i++) {                     /* thin animated rails */
         gfx_px(i, y1, gfx_hsv((uint8_t)(i * 8 + now / 10), 255, 50));
         gfx_px(i, y2, gfx_hsv((uint8_t)(i * 8 - now / 10), 255, 50));
     }
 }
 
-static void draw_text(uint32_t now)
+static void draw_text(uint32_t now)                       /* across the full width, in the middle row */
 {
     if (S.text_kind && textfx_count()) { textfx_render(now); return; }
     gfx_fill(0);
     uint32_t dt = now - S.text_last;
     S.text_last = now;
     S.text_x_q8 -= (int32_t)(dt * (6u + S.text_speed * 4u) * 256u / 1000u);
-    int w = gfx_text_width(S.text);
-    if ((S.text_x_q8 >> 8) < -w) S.text_x_q8 = 32 << 8;
+    int w = gfx_text_width(S.text), y = (GFX_H - 7) / 2;
+    if ((S.text_x_q8 >> 8) < -w) S.text_x_q8 = GFX_W << 8;
     int x = S.text_x_q8 >> 8;
     for (int i = 0; S.text[i]; i++) {
         rgb_t c = S.text_rainbow ? gfx_hsv((uint8_t)(i * 18 + now / 12), 220, 255) : S.text_color;
-        x += gfx_char(x, 12, S.text[i], c);
+        x += gfx_char(x, y, S.text[i], c);
     }
-    draw_rails(9, 21, now);
+    draw_rails(y - 3, y + 9, now);
+}
+
+/* Score and timer: 7-segment digits. Square panels: the 32 x 32 layout (scaled). Strips: the digits as tall
+   as the panel allows, side by side, as wide as fits (the score's "P1" / "P2" beside them, or above them on
+   24+ rows, or left out on a small strip: the colours tell the players apart). */
+#define SQUARISH (!FX_WIDE && GFX_H >= 24)
+typedef struct { int x, y, w, h, th, gap, colon; } seg_t;  /* first digit, size, stroke; gap between the pairs */
+static void seg_pair(const seg_t *s, int x, unsigned v, int blank0, rgb_t c)   /* two digits from x */
+{
+    gfx_7seg(x, s->y, s->w, s->h, s->th, blank0 && v < 10u ? 10 : (int)(v / 10u), c);
+    gfx_7seg(x + s->w + 1, s->y, s->w, s->h, s->th, (int)(v % 10u), c);
+}
+static void seg_colon(const seg_t *s, int x, rgb_t c)     /* two dots between the pairs */
+{
+    gfx_rect(x, s->y + s->h / 2 - s->colon - 1, s->colon, s->colon, c, 1);
+    gfx_rect(x, s->y + s->h / 2 + 2, s->colon, s->colon, c, 1);
+}
+static seg_t seg_wide(int top, int h, int room)           /* digits h tall in `room` columns: "88:88" centred */
+{
+    seg_t s = { 0, top, (h * 6 + 5) / 11, h, h >= 20 ? 3 : 2, 3, h >= 20 ? 3 : 2 };
+    if (4 * s.w + 2 + 2 * s.gap + s.colon > room) s.gap = 1;
+    while (s.w > 3 && 4 * s.w + 2 + 2 * s.gap + s.colon > room) s.w--;
+    s.x = (GFX_W - (4 * s.w + 2 + 2 * s.gap + s.colon)) / 2;
+    return s;
 }
 
 static void draw_score(void)
 {
+    static const rgb_t C1 = RGB(255, 60, 60), C2 = RGB(60, 120, 255), L1 = RGB(255, 80, 80), L2 = RGB(80, 140, 255);
     gfx_fill(0);
-    gfx_text(4, 1, "P1", RGB(255, 80, 80));
-    gfx_text(20, 1, "P2", RGB(80, 140, 255));
-    gfx_7seg(1, 11, 6, 11, 2, S.s1 / 10 ? S.s1 / 10 : 10, RGB(255, 60, 60));
-    gfx_7seg(8, 11, 6, 11, 2, S.s1 % 10, RGB(255, 60, 60));
-    gfx_7seg(18, 11, 6, 11, 2, S.s2 / 10 ? S.s2 / 10 : 10, RGB(60, 120, 255));
-    gfx_7seg(25, 11, 6, 11, 2, S.s2 % 10, RGB(60, 120, 255));
-    gfx_rect(15, 14, 2, 2, RGB(180, 180, 180), 1);
-    gfx_rect(15, 18, 2, 2, RGB(180, 180, 180), 1);
+    if (SQUARISH) {                                       /* labels over the digits */
+        gfx_text(FX_SX(4), FX_SY(1), "P1", L1);
+        gfx_text(FX_SX(20), FX_SY(1), "P2", L2);
+        seg_t s = { 0, FX_SY(11), FX_SX(6), FX_SY(11), 2, 0, 2 };
+        seg_pair(&s, FX_SX(1), S.s1, 1, C1);
+        seg_pair(&s, FX_SX(18), S.s2, 1, C2);
+        gfx_rect(FX_SX(15), FX_SY(14), 2, 2, RGB(180, 180, 180), 1);
+        gfx_rect(FX_SX(15), FX_SY(18), 2, 2, RGB(180, 180, 180), 1);
+        return;
+    }
+    int lw1 = gfx_text_width("P1"), lw2 = gfx_text_width("P2");
+    seg_t s = seg_wide(1, GFX_H - 2, GFX_W - 2);
+    int beside = s.gap == 3 && 4 * s.w + 2 + 2 * s.gap + s.colon + lw1 + lw2 + 8 <= GFX_W - 2;   /* full-size digits */
+    int above = !beside && GFX_H >= 24;
+    if (beside) { seg_t t = seg_wide(1, GFX_H - 2, GFX_W - lw1 - lw2 - 10); s = t; }
+    if (above)  { seg_t t = seg_wide(9, GFX_H - 10, GFX_W - 2); s = t; }
+    int x2 = s.x + 2 * s.w + 1 + s.gap + s.colon + s.gap, ly = above ? 1 : (GFX_H - 7) / 2;
+    seg_pair(&s, s.x, S.s1, 1, C1);
+    seg_colon(&s, s.x + 2 * s.w + 1 + s.gap, RGB(180, 180, 180));
+    seg_pair(&s, x2, S.s2, 1, C2);
+    if (above) {
+        gfx_text(s.x + (2 * s.w + 1 - lw1) / 2, ly, "P1", L1);
+        gfx_text(x2 + (2 * s.w + 1 - lw2) / 2, ly, "P2", L2);
+    } else if (beside) {
+        gfx_text(s.x - 4 - lw1, ly, "P1", L1);
+        gfx_text(x2 + 2 * s.w + 1 + 4, ly, "P2", L2);
+    }
 }
 
 static void draw_timer(uint32_t now)
@@ -263,36 +308,46 @@ static void draw_timer(uint32_t now)
     rgb_t c = S.tstate == 1 ? RGB(60, 255, 120) : S.tstate == 2 ? (((now / 400) & 1) ? RGB(255, 200, 40) : RGB(90, 70, 10))
                                                                : RGB(200, 200, 200);
     gfx_fill(0);
-    static const int X[4] = { 1, 8, 18, 25 };
-    int d[4] = { (int)(mm / 10), (int)(mm % 10), (int)(ss / 10), (int)(ss % 10) };
-    for (int i = 0; i < 4; i++) gfx_7seg(X[i], 7, 6, 11, 2, d[i], c);
-    gfx_rect(15, 9, 2, 2, c, 1); gfx_rect(15, 14, 2, 2, c, 1);
-    gfx_rect(1, 22, (int)tenth * 3 + 3, 2, gfx_scale(c, 120), 1);
+    if (SQUARISH) {
+        static const int X[4] = { 1, 8, 18, 25 };
+        int d[4] = { (int)(mm / 10), (int)(mm % 10), (int)(ss / 10), (int)(ss % 10) };
+        for (int i = 0; i < 4; i++) gfx_7seg(FX_SX(X[i]), FX_SY(7), FX_SX(6), FX_SY(11), 2, d[i], c);
+        gfx_rect(FX_SX(15), FX_SY(9), 2, 2, c, 1); gfx_rect(FX_SX(15), FX_SY(14), 2, 2, c, 1);
+        gfx_rect(FX_SX(1), FX_SY(22), ((int)tenth + 1) * FX_SX(30) / 10, 2, gfx_scale(c, 120), 1);
+        return;
+    }
+    seg_t s = seg_wide(1, GFX_H - 5, GFX_W - 2);          /* the tenths bar under the digits */
+    int x2 = s.x + 2 * s.w + 1 + s.gap + s.colon + s.gap, gw = x2 + 2 * s.w + 1 - s.x;
+    seg_pair(&s, s.x, mm, 0, c);
+    seg_colon(&s, s.x + 2 * s.w + 1 + s.gap, c);
+    seg_pair(&s, x2, ss, 0, c);
+    gfx_rect(s.x, GFX_H - 3, ((int)tenth + 1) * gw / 10, 2, gfx_scale(c, 120), 1);
 }
 
-static void draw_test(uint32_t t)
+static void draw_test(uint32_t t)                        /* patterns over the whole panel */
 {
-    for (int y = 0; y < 32; y++)
-        for (int x = 0; x < 32; x++) {
+    for (int y = 0; y < GFX_H; y++)
+        for (int x = 0; x < GFX_W; x++) {
             uint8_t r = 0, g = 0, b = 0;
+            int bar = x * 8 / GFX_W, ramp = (x * 256 + 255) / GFX_W;   /* 8 colour bars, 0..255 left to right */
             switch (S.test_pattern) {
             case 0:
                 if (y == 0) r = 255;
                 if (x == 0) g = 255;
                 if (x < 4 && y < 4) { r = 0; g = 0; b = 255; }
-                if (x == y) r = g = b = 255;
+                if (y == x * GFX_H / GFX_W) r = g = b = 255;        /* the diagonal */
                 break;
-            case 1: r = (x / 4) & 1 ? 255 : 0; g = (x / 4) & 2 ? 255 : 0; b = (x / 4) & 4 ? 255 : 0;
-                    if (x / 4 == 0) r = g = b = 255;
+            case 1: r = bar & 1 ? 255 : 0; g = bar & 2 ? 255 : 0; b = bar & 4 ? 255 : 0;
+                    if (bar == 0) r = g = b = 255;
                     break;
-            case 2: if (y < 16) r = g = b = (uint8_t)(x * 8 + 7);
-                    else if (y < 22) r = (uint8_t)(x * 8 + 7);
-                    else if (y < 27) g = (uint8_t)(x * 8 + 7);
-                    else b = (uint8_t)(x * 8 + 7);
+            case 2: if (y < GFX_H / 2) r = g = b = (uint8_t)ramp;
+                    else if (y < FX_SY(22)) r = (uint8_t)ramp;
+                    else if (y < FX_SY(27)) g = (uint8_t)ramp;
+                    else b = (uint8_t)ramp;
                     break;
             case 3: r = g = b = ((x ^ y) & 1) ? 255 : 0; break;
-            case 4: if (y == (int)((t / 100) & 31)) r = g = b = 255; break;
-            case 5: if (x == (int)((t / 100) & 31)) r = g = b = 255; break;
+            case 4: if (y == (int)(t / 100u % GFX_H)) r = g = b = 255; break;
+            case 5: if (x == (int)(t / 100u % GFX_W)) r = g = b = 255; break;
             default: r = g = b = 255; break;                      /* full white (power check) */
             }
             gfx_px(x, y, RGB(r, g, b));
@@ -454,7 +509,7 @@ int modes_handle_cmd(uint16_t cmd, const uint8_t *p, unsigned len, uint32_t now)
         }
         return 1;
     case 0x0105:                                       /* set pixel: 0 R G B x y */
-        if (len < 10 || p[8] > 31 || p[9] > 31) return 0;
+        if (len < 10 || p[8] >= GFX_W || p[9] >= GFX_H) return 0;
         canvas[p[9]][p[8]][0] = p[5]; canvas[p[9]][p[8]][1] = p[6]; canvas[p[9]][p[8]][2] = p[7];
         if (S.mode != MODE_CANVAS) modes_set(MODE_CANVAS, 0, now);
         return 1;
@@ -501,7 +556,7 @@ int modes_handle_cmd(uint16_t cmd, const uint8_t *p, unsigned len, uint32_t now)
         if (!r) return 0;
         if (r == 2) { S.text_kind = 1; modes_set(MODE_TEXT, 0, now); }
         return 1; }
-    case 0xF103:                                       /* full frame 32x32 RGB */
+    case 0xF103:                                       /* full frame GFX_W x GFX_H RGB */
         if (len != 4u + GFX_W * GFX_H * 3u) return 0;
         for (int y = 0; y < GFX_H; y++) for (int x = 0; x < GFX_W; x++)
             for (int c = 0; c < 3; c++) canvas[y][x][c] = p[4 + (y * GFX_W + x) * 3 + c];

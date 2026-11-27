@@ -727,7 +727,7 @@ static int screens_out(void)
     screens_logo();
     snap(f, "logo");
     for (uint32_t t = 0; t <= SCREENS_BOOT_MS; t += 40) { screens_boot(t); snap(f, "boot"); }
-    for (uint32_t t = 0; t < 5440; t += 40) { screens_welcome(t); snap(f, "welcome"); }
+    for (uint32_t t = 0; t < screens_welcome_loop() + 232u; t += 40) { screens_welcome(t); snap(f, "welcome"); }   /* a loop and a bit */
     for (uint32_t t = 0; t <= 5000; t += 40) { screens_update(&fb, t, t * 20u, 100000u); snap(f, "update"); }
     for (uint32_t t = 0; t < SCREENS_CONNECTED_MS; t += 40) { screens_connected(t); snap(f, "connected"); }
     for (uint32_t t = 0; t < 3200; t += 40) { screens_saving(t, t, 3200, -1); snap(f, "saving"); }
@@ -794,7 +794,7 @@ static int previews_out(void)
     if (wanted("welcome 00")) {
         uint8_t w[2] = { MODE_WELCOME, 0 };
         cmd(0xF101, w, 2);
-        const uint32_t loop = (uint32_t)(gfx_text_width("open ipixel color") + 32) * 32u + 1400u;
+        const uint32_t loop = screens_welcome_loop();
         now = (now / loop + 1) * loop;
         for (uint32_t t = 0; t < loop; t += 64) { modes_render(&fb, now + t); snap(f, "welcome 00"); }   /* 2 px a frame */
     }
@@ -846,16 +846,21 @@ int main(int argc, char **argv)
             run(name, 2500, HS, 3);
         }
         static const uint32_t BS[4] = { 1500, 3000, 6000, 9000 };
+        /* the marquees: texts wider than the panel (longer ones on wide panels) */
         {                                                        /* over a background animation, live time */
-            uint8_t pk[3 + 16 + 1 + 17] = { 0, 1, 1, 1, 3, 0, 0, 255, 255, 255, 0, 0, 0, 5, 0, 0x60, 2 + 15, 110, 1 };
-            pk[19] = 0; memcpy(pk + 20, "TIME {time} {day}", 17);
-            cmd(0xF10B, pk, 37);
+            const char *msg = GFX_W > 48 ? "TIME {time} {day} - DATE {date}.{year} - IT IS {secs} NOW, HAVE A NICE DAY"
+                                         : "TIME {time} {day}";
+            unsigned n = (unsigned)strlen(msg);
+            uint8_t pk[3 + 16 + 1 + 120] = { 0, 1, 1, 1, 3, 0, 0, 255, 255, 255, 0, 0, 0, 5, 0, 0x60, 2 + 15, 110, 1 };
+            pk[19] = 0; memcpy(pk + 20, msg, n);
+            cmd(0xF10B, pk, 20 + n);
             run("text marquee over lava", 9100, BS, 4);
         }
         {                                                        /* strip (as the web UI sends), right to left, fire */
-            uint8_t sp[3 + 16 + 3 + 2 * 96] = { 0, 1, 0, 2, 0, 0, 5, 255, 255, 255, 255, 255, 255, 5, 0, 0x14, 0, 0, 1 };
-            int w = make_strip(sp + 22, 96, "right to left");
-            sp[19] = STRIP_H; sp[20] = (uint8_t)w; sp[21] = 0;
+            static uint8_t sp[3 + 16 + 3 + 2 * 400] = { 0, 1, 0, 2, 0, 0, 5, 255, 255, 255, 255, 255, 255, 5, 0, 0x14, 0, 0, 1 };
+            int w = GFX_W > 48 ? make_strip(sp + 22, 400, "right to left, from right to left, and right to left again")
+                               : make_strip(sp + 22, 96, "right to left");
+            sp[19] = STRIP_H; sp[20] = (uint8_t)w; sp[21] = (uint8_t)(w >> 8);
             cmd(0xF10B, sp, 22 + 2 * (unsigned)w);
             run("text strip marquee rtl fire", 9100, BS, 4);
         }
@@ -910,13 +915,14 @@ int main(int argc, char **argv)
 
     uint8_t fun = 1;
     cmd(0x0104, &fun, 1);                                        /* fun mode: clear canvas */
-    uint8_t px[5 * 64]; unsigned n = 0;
-    for (int i = 0; i < 32; i++) {                               /* a smiley-ish drawing via F105 */
-        px[n++] = (uint8_t)i; px[n++] = (uint8_t)i; px[n++] = 255; px[n++] = 0; px[n++] = 0;
-        px[n++] = (uint8_t)(31 - i); px[n++] = (uint8_t)i; px[n++] = 0; px[n++] = 0; px[n++] = 255;
+    static uint8_t px[5 * 2 * GFX_W]; unsigned n = 0;
+    for (int i = 0; i < GFX_W; i++) {                            /* both diagonals via F105 */
+        int y = i * GFX_H / GFX_W;
+        px[n++] = (uint8_t)i; px[n++] = (uint8_t)y; px[n++] = 255; px[n++] = 0; px[n++] = 0;
+        px[n++] = (uint8_t)(GFX_W - 1 - i); px[n++] = (uint8_t)y; px[n++] = 0; px[n++] = 0; px[n++] = 255;
     }
     cmd(0xF105, px, n);
-    uint8_t one[6] = { 0, 0, 255, 0, 16, 16 };                   /* pypixelcolor set_pixel */
+    uint8_t one[6] = { 0, 0, 255, 0, GFX_W / 2, GFX_H / 2 };     /* pypixelcolor set_pixel, the middle */
     cmd(0x0105, one, 6);
     static const uint32_t S1[1] = { 200 };
     run("canvas", 500, S1, 1);
