@@ -37,6 +37,13 @@ const boards = () => {
 const boardFor = (family) => boards().find((b) => b.family === family) || null;
 const panelBoard = () => (panel.family == null ? null : boardFor(panel.family));
 const isJieli = (b) => !!b && b.chip === "jieli";
+/* what people call a board: chip and size, and the stock version where boards share both (as the files) */
+const CHIPS = { mvsilicon: "MVSilicon", jieli: "JieLi" };
+export const boardName = (b) => {
+  const twins = boards().filter((x) => x.chip === b.chip && x.panel === b.panel).length > 1;
+  return `${CHIPS[b.chip] || "MVSilicon"}, ${b.panel.replace("x", " × ")}${twins ? `, stock ${b.family}.x` : ""}`;
+};
+const familyName = (f) => (boardFor(f) ? boardName(boardFor(f)) : `stock ${f}.x`);
 /* the connected panel's board, for other views (Storage draws the memory by it) */
 export const connectedBoard = () => (panel.chWrite ? panelBoard() : null);
 const fitsModel = (b) => !!b && (b.models || []).includes(panel.type);
@@ -51,10 +58,6 @@ const idsToCheck = () => {
   return fitsModel(b) && b.ids && panel.ids !== b.ids && panel.ids !== "other" ? b : null;
 };
 const idsOf = (b) => { const [c, p] = b.ids.split("/"); return { cid: [Number(c.slice(0, 2)), Number(c.slice(2))], pid: Number(p) }; };
-const panelSizeText = (b) => {
-  const [w, h] = b.panel.split("x");
-  return w === "32" ? `${w} × ${h}` : `${w} × ${h}, drawn at 32 × 32`;
-};
 /* Before installing a build that hasn't been tried on a real panel: what it is, the risk, and an explicit
    "I understand". Resolves to true to go ahead. */
 function riskConfirm(b, onClose) {
@@ -74,7 +77,7 @@ function riskConfirm(b, onClose) {
         "programming tool) and the vendor's firmware." : "If it doesn't start, the panel may not be recoverable: " +
         "these panels have no programming port."),
       body: [
-        dlgFacts([["Panel", panelSizeText(b)], ["Firmware family", String(b.family)]]),
+        dlgFacts([["Panel", boardName(b)]]),
         el("label", { class: "dlg-check" }, tick, "I understand: I install it at my own risk"),
       ],
       actions: [cancel, go],
@@ -158,8 +161,8 @@ function showNotSupported() {
    Served by webui/serve.py on this computer, the page reads the hosted copy instead (GitHub Pages allows
    that) and also offers the local build (firmware/build/fw.ota.bin). */
 const HOSTED_PAGE = "https://almo7aya.dev/openipixelcolor/";
-const LOCAL_BUILD = "local-build/fw.ota.bin", LOCAL_JIELI = "local-build/jieli.ufw";
-const localBuild = () => (isJieli(panelBoard()) ? LOCAL_JIELI : LOCAL_BUILD);   /* the file for the connected panel */
+const LOCAL_BUILD = "local-build/fw.ota.bin", localJieli = (b) => `local-build/jieli-${b.panel}.ufw`;
+const localBuild = () => (isJieli(panelBoard()) ? localJieli(panelBoard()) : LOCAL_BUILD);   /* for the connected panel */
 const onThisComputer = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const RELEASES = (onThisComputer ? HOSTED_PAGE : "") + "firmware/";
 
@@ -178,7 +181,7 @@ function chooseUfw(bytes) {
     fw.version = r.tag ? r.tag.version : null;
     const size = b.panel.replace("x", " × ");
     if (!r.app) return { ok: false, kind: `An update file for ${size} panels that can't be read.` };
-    return { ok: true, kind: r.tag ? `openipixelcolor ${r.tag.version} for ${size} panels, firmware family ${b.family}`
+    return { ok: true, kind: r.tag ? `openipixelcolor ${r.tag.version} (${boardName(b)})`
       : `Other firmware for ${size} panels (for example the vendor's)` };
   }
   return { ok: false, kind: "An update file for another panel." };
@@ -202,7 +205,7 @@ function choose(bytes, name, source = "file") {
     fw.family = fileFamily(raw);
     const b = fw.family != null ? boardFor(fw.family) : null;
     kind = !m ? "Other firmware for this panel (for example the vendor's)"
-      : `openipixelcolor ${m[1]} for ${b ? `${b.panel.replace("x", " × ")} panels, ` : ""}firmware family ${fw.family}`;
+      : `openipixelcolor ${m[1]} (${familyName(fw.family)})`;
     ok = true;
   }
   fw.source = source;
@@ -320,7 +323,7 @@ export async function runInstall(rounds) {
   if (!panel.chWrite || !fw.data || panel.busy) return { ok: false, error: "The panel isn't ready for an install." };
   if (!canInstall()) return { ok: false, error: `This panel isn't supported yet (${panelText(panelInfo())}). Nothing was installed.` };
   if (fw.family != null && panel.family != null && fw.family !== panel.family)
-    return { ok: false, error: `This file is for firmware family ${fw.family} panels; this panel is family ${panel.family}. Nothing was installed.` };
+    return { ok: false, error: `This file is for another panel (${familyName(fw.family)}); this one is ${familyName(panel.family)}. Nothing was installed.` };
   if (isJieli(panelBoard()) !== (fw.format === "ufw"))
     return { ok: false, error: `This panel takes ${isJieli(panelBoard()) ? "a .ufw" : "an .ota.bin"} update file. Nothing was installed.` };
   panel.busy = true; panel.holdDevice = true;
@@ -392,7 +395,7 @@ function render() {
     $("#fwWhy").textContent = check ? "Check the model" : "Details";
   }
   else if (fw.source === "file" && fw.data && fw.family != null && panel.family != null && fw.family !== panel.family)
-    status = `This file is for firmware family ${fw.family} panels; this panel is family ${panel.family}.`;
+    status = `This file is for another panel (${familyName(fw.family)}); this one is ${familyName(panel.family)}.`;
   else if (fw.source === "file") {
     status = fw.data ? `Ready: ${fw.name}.` : "This file can't be installed.";
     label = fw.data ? `Install ${fw.version ? `openipixelcolor ${fw.version}` : "this file"}` : "";
@@ -593,7 +596,8 @@ export function initFirmware() {
 
   if (onThisComputer) {
     const notes = [];
-    for (const [url, what] of [[LOCAL_BUILD, "firmware/build/fw.ota.bin"], [LOCAL_JIELI, "firmware-jieli/build (.ufw)"]]) {
+    const jieli = boards().filter(isJieli).map((b) => [localJieli(b), `firmware-jieli/build (${b.panel})`]);
+    for (const [url, what] of [[LOCAL_BUILD, "firmware/build/fw.ota.bin"], ...jieli]) {
       fetch(url, { method: "HEAD", cache: "no-store" }).then((r) => {
         if (!r.ok) return;
         const t = r.headers.get("Last-Modified");

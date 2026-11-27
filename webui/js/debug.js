@@ -8,7 +8,7 @@ import { healthText } from "./protocol.js";
 import { toast, toastError } from "./toast.js";
 import { log, logEverything, loggingEverything } from "./log.js";
 import { dialog, dlgButton, dlgFacts, dlgSection } from "./dialog.js";
-import { latest, fwDebug } from "./firmware.js";
+import { latest, fwDebug, boardName } from "./firmware.js";
 
 const CLICKS = 5, WITHIN = 1500;                       /* five clicks, each within 1.5 s of the last */
 let liveFacts = null;                                  /* the facts in the open menu, kept up to date */
@@ -19,7 +19,7 @@ function facts() {
     ["Connection", on ? "Connected" : panel.state === "connecting" ? "Connecting" : "Not connected"],
     ["Firmware", !on ? "–" : panel.custom ? `openipixelcolor ${panel.version}${panel.rescue ? " (rescue mode)" : ""}` : `Stock ${panel.version}`],
     ["Model", !on ? "–" : p.model ? `${p.model}, ${size.known ? sizeText() : "size unknown"}` : "Unknown"],
-    ["Board", !on ? "–" : b ? `family ${b.family}, ${b.panel}, ${b.tested ? "tested" : "not tested"}` : `family ${panel.family ?? "?"}, no build`,
+    ["Board", !on ? "–" : b ? `${boardName(b)} (family ${b.family}), ${b.tested ? "tested" : "not tested"}` : `family ${panel.family ?? "?"}, no build`,
       on && b && !b.tested ? "warn" : null],
     ["Bluetooth module", on && panel.btVersion ? panel.btVersion : "–"],
     ["Health", on && panel.health ? healthText(panel.health) : "–"],

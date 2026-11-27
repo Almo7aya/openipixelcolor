@@ -109,12 +109,22 @@ jobs:
       - name: Simulator tests
         working-directory: tools/sim
         run: |
-          gcc -O2 -std=gnu11 -Wall -Wextra -Werror -I../../firmware/src/app sim.c \
-              ../../firmware/src/app/{gfx,effects,fx_more,fx_demo,fx_sim,fx_finals,fx_synth,emblem,modes,clockface,clockface2,clockface3,tables,font5x7,settings,textfx,anim,screens}.c -o sim
+          python3 -I build.py --out sim
           ./sim settings
           node anim_vectors.js vec
           ./sim anim vec
           ./sim > /dev/null
+
+      # everything the panel draws by itself, at each JieLi panel's own size, with memory checks
+      - name: Simulator at every drawing size
+        working-directory: tools/sim
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(str(b['family']) for b in json.load(open('../../firmware/boards.json'))['boards'] if b['chip'] == 'jieli'))"); do
+            python3 -I build.py --family $f --out simf
+            python3 -I build.py --family $f --out sima --cc "gcc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+            ./simf > /dev/null && ./simf screens > /dev/null
+            ./sima previews > /dev/null
+          done
 
       # the panel driver of every board, against references from the vendor firmware (display_test.c)
       - name: Display driver tests
@@ -132,11 +142,10 @@ jobs:
       - name: JieLi update test
         run: node tools/ci/jlota_test.mjs
 
-      # the panel preview runs the firmware's display code in the browser: built from this commit's sources
+      # the panel preview runs the firmware's display code in the browser: built from this commit's sources,
+      # once per drawing size
       - name: Build the panel preview (WebAssembly)
-        run: |
-          mkdir -p web
-          python tools/wasm/build.py --out web/panel.wasm
+        run: python tools/wasm/build.py --out web
 
       - uses: actions/upload-artifact@v7
         with:
@@ -144,8 +153,8 @@ jobs:
           path: web/
           if-no-files-found: error
 
-      # openipixelcolor-<v>-family<f>-<w>x<h>.ota.bin (update file) and .bin (raw image) for each board,
-      # .ufw (update file) for the JieLi boards
+      # openipixelcolor-<v>-<chip>-<w>x<h>[-v<family>].ota.bin (update file) and .bin (raw image) for each
+      # board, .ufw (update file) for the JieLi boards (tools/ci/firmware_files.py)
       - name: Collect the firmware files
         run: |
           python3 tools/ci/firmware_files.py collect ${{ steps.version.outputs.version }} dist
@@ -232,7 +241,7 @@ jobs:
           mkdir -p site
           cp -r webui/. site/
           rm -f site/serve.py
-          cp web/panel.wasm site/panel.wasm          # built from this commit, not the copy in the repository
+          cp web/*.wasm site/                        # built from this commit, not the copies in the repository
           mkdir -p site/firmware
           touch site/.nojekyll
           # every board's update file; latest.json lists them ("file" stays the 32 x 32 one for older pages)

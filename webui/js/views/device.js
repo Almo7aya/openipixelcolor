@@ -5,6 +5,7 @@ import { CMD } from "../protocol.js";
 import { panel, send, act, healthOf } from "../ble.js";
 import { toast, toastError } from "../toast.js";
 import { size, sizeText } from "../size.js";
+import { connectedBoard } from "../firmware.js";
 
 function details() {
   const on = !!panel.chWrite;
@@ -14,7 +15,7 @@ function details() {
   const matrix = drawn ? `${panel.panelW} × ${panel.panelH}, drawn at ${sizeText()}`
     : `${sizeText()}${size.known ? "" : " (model not recognised: assumed)"}`;
   $("#dvSize").textContent = on ? `${matrix}${panel.type != null ? `, type 0x${panel.type.toString(16).padStart(2, "0")}` : ""}` +
-    `${panel.family != null ? `, firmware family ${panel.family}` : ""}` : "–";
+    `${connectedBoard() ? `, ${connectedBoard().chip === "jieli" ? "JieLi" : "MVSilicon"} chip` : ""}` : "–";
   $("#dvBt").textContent = on ? panel.btVersion : "–";
   $("#dvState").textContent = on ? healthOf() : "–";
   if (!on) $("#dvSaved").textContent = "–";

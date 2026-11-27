@@ -1,12 +1,13 @@
 """Build the PC simulator (tools/sim/sim.c + firmware/src/app) for one drawing size.
 
-    python tools/sim/build.py [--family N | --size WxH] [--out sim] [--no-werror] [--cc gcc]
+    python tools/sim/build.py [--family N | --size WxH] [--out sim] [--no-werror] [--cc "gcc -fsanitize=address"]
 
 --family: a board from firmware/boards.json (its drawing size: the JieLi boards draw at the panel's size);
 --size: any drawing size (needs polar tables for it: tools/gen_tables.py). Default: 32 x 32.
 """
 import argparse
 import pathlib
+import shlex
 import subprocess
 import sys
 
@@ -32,7 +33,7 @@ def main():
     if a.size:
         w, h = a.size.lower().split("x")
         defs += [f"-DBOARD_W={int(w)}", f"-DBOARD_H={int(h)}"]
-    cmd = [a.cc, "-O2", "-std=gnu11", "-Wall", "-Wextra", *([] if a.no_werror else ["-Werror"]), *defs, f"-I{APP}",
+    cmd = [*shlex.split(a.cc), "-O2", "-std=gnu11", "-Wall", "-Wextra", *([] if a.no_werror else ["-Werror"]), *defs, f"-I{APP}",
            str(ROOT / "tools" / "sim" / "sim.c"), *[str(APP / f"{s}.c") for s in SOURCES], "-o", a.out]
     sys.exit(subprocess.run(cmd).returncode)
 
