@@ -52,6 +52,13 @@ void app_reply(uint16_t c, uint8_t s, const uint8_t *x, unsigned n)
 static uint8_t flash_mem[0x200000u - ANIM_BASE];
 
 const void *app_flash_ptr(uint32_t a) { return flash_mem + (a - FL_BASE); }
+int app_flash_busy(void) { return 0; }
+int app_flash_read(uint32_t a, void *d, uint32_t n)
+{
+    if (a < FL_BASE || a + n > FL_BASE + sizeof flash_mem) return -1;
+    for (uint32_t i = 0; i < n; i++) ((uint8_t *)d)[i] = flash_mem[a - FL_BASE + i];
+    return 0;
+}
 int app_flash_program(uint32_t a, const void *src, uint32_t n)
 {
     if (a < FL_BASE || a + n > FL_BASE + sizeof flash_mem) return -1;

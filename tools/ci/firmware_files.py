@@ -5,14 +5,15 @@
   python tools/ci/firmware_files.py latest <fw_dir> <out.json> <tag> <release_url>
                                                                 firmware/latest.json for the web app
 
-File names: openipixelcolor-<version>-family<f>-<w>x<h>.ota.bin (update file) and .bin (raw image); for JieLi
-boards (firmware-jieli) the update file is a .ufw and there is no raw image. Releases before boards had one file,
-openipixelcolor-<version>.ota.bin: that is the 32 x 32 panel, family 3.
+File names: openipixelcolor-<version>-<chip>-<w>x<h>.ota.bin (update file) and .bin (raw image), with -v<family>
+after the size where boards share chip and size (openipixelcolor-108-mvsilicon-32x32-v3.ota.bin,
+openipixelcolor-108-jieli-48x24.ufw). JieLi boards (firmware-jieli) have a .ufw update file and no raw image.
+Releases 106-107 named them openipixelcolor-<version>-family<f>-<w>x<h>.*, releases before boards had one file,
+openipixelcolor-<version>.ota.bin: the 32 x 32 panel, family 3.
 """
 import datetime
 import json
 import os
-import re
 import shutil
 import sys
 
@@ -27,10 +28,16 @@ def jieli(b):
     return b["chip"] == "jieli"
 
 
+def tag(b):
+    """chip and panel size, and the family where other boards share both: mvsilicon-32x32-v3, jieli-48x24"""
+    twins = sum(1 for x in BOARDS if x["chip"] == b["chip"] and x["panel"] == b["panel"])
+    return f"{b['chip']}-{b['panel']}" + (f"-v{b['family']}" if twins > 1 else "")
+
+
 def name(version, b, ext=None):
     if ext is None:
         ext = ".ufw" if jieli(b) else ".ota.bin"
-    return f"openipixelcolor-{version}-family{b['family']}-{b['panel']}{ext}"
+    return f"openipixelcolor-{version}-{tag(b)}{ext}"
 
 
 def build_dir(b):
@@ -49,35 +56,32 @@ def collect(version, dist):
             print(dst)
 
 
+CHIP = {"mvsilicon": "MVSilicon", "jieli": "JieLi"}
+
+
 def notes(version):
-    print("| Panel | Firmware family | Update file | Tested |")
-    print("|---|---|---|---|")
+    print("| Panel | Chip | Firmware family | Update file | Tested |")
+    print("|---|---|---|---|---|")
     for b in BOARDS:
         w, h = b["panel"].split("x")
-        print(f"| {w} × {h} | {b['family']} | `{name(version, b)}` | {'yes' if b['tested'] else 'no'} |")
+        print(f"| {w} × {h} | {CHIP[b['chip']]} | {b['family']} | `{name(version, b)}` | {'yes' if b['tested'] else 'no'} |")
     print()
     print(DISCLAIMER)
     print()
     print("The firmware family is the major number the panel's stock firmware reports (3.17 is family 3). "
-          "64 × 64 panels show the 32 × 32 picture at twice the size, the 48 × 24 panel at 24 × 24 in the middle. "
+          "64 × 64 panels show the 32 × 32 picture at twice the size; the JieLi panels draw at their own size. "
           "The web app picks the right file.")
 
 
-def latest(fw_dir, out, tag, release):
-    version = tag.lstrip("v").split("-")[0]
-    files = {}
-    for f in sorted(os.listdir(fw_dir)):
-        m = re.fullmatch(r"openipixelcolor-[\d.]+(?:-family(\d+)-\d+x\d+)?\.(?:ota\.bin|ufw)", f)
-        if m:
-            files[int(m.group(1) or 3)] = f
-    boards = []
-    for b in BOARDS:
-        if b["family"] in files:
-            f = files[b["family"]]
-            boards.append({**b, "file": f, "size": os.path.getsize(os.path.join(fw_dir, f))})
-    if 3 not in files:
+def latest(fw_dir, out, tag_, release):
+    version = tag_.lstrip("v").split("-")[0]
+    present = set(os.listdir(fw_dir))
+    boards = [{**b, "file": name(version, b), "size": os.path.getsize(os.path.join(fw_dir, name(version, b)))}
+              for b in BOARDS if name(version, b) in present]
+    main = next((b for b in boards if b["family"] == 3), None)
+    if not main:
         sys.exit("no update file for the 32 x 32 panel (family 3)")
-    j = {"version": version, "tag": tag, "file": files[3], "size": os.path.getsize(os.path.join(fw_dir, files[3])),
+    j = {"version": version, "tag": tag_, "file": main["file"], "size": main["size"],
          "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "release": release,
          "boards": boards}
     json.dump(j, open(out, "w", encoding="utf-8"), separators=(",", ":"))

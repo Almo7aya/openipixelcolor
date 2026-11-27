@@ -201,10 +201,10 @@ void modes_restore(const modes_persist_t *p, uint32_t now)
 
 const uint8_t *modes_canvas(void) { return &canvas[0][0][0]; }
 
-void modes_restore_canvas(const uint8_t *px)
+void modes_restore_canvas(unsigned off, const uint8_t *px, unsigned n)
 {
     uint8_t *d = &canvas[0][0][0];
-    for (unsigned i = 0; i < sizeof canvas; i++) d[i] = px[i];
+    for (unsigned i = 0; i < n && off + i < sizeof canvas; i++) d[off + i] = px[i];
 }
 
 void modes_first_start(int yes) { S.first_start = (uint8_t)(yes ? 1 : 0); }

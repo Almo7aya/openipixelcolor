@@ -11,11 +11,16 @@
  * 0x48000 bytes, and the boot scan then leaves the damaged ones out by their CRC. */
 #define ANIM_BASE       0x00150000u    /* internal flash */
 #define ANIM_SLOT_SIZE  0x8000u
-#ifndef ANIM_SLOTS_INT
-#define ANIM_SLOTS_INT  20u            /* 0 on boards with no room for them (JieLi: firmware-jieli) */
-#endif
 #define ANIM_XMARK      0x00001000u    /* external flash: "ours" + layout */
+#if BOARD_JIELI
+/* the program owns the internal flash; the settings, picture and text strip live in the external flash
+   from 0x2000 (firmware-jieli/src/port_app.c), a picture up to 18 KiB on the 192 x 32 panel */
+#define ANIM_SLOTS_INT  0u
+#define ANIM_XBASE      0x00010000u    /* external flash: slot 0 */
+#else
+#define ANIM_SLOTS_INT  20u
 #define ANIM_XBASE      0x00008000u    /* external flash: slot 0 */
+#endif
 #define ANIM_SLOTS_MAX  127u           /* external flash: up to 4 MiB */
 #define ANIM_ALL        0xFFu          /* "slot" meaning: every stored animation in turn */
 #define ANIM_KEEP       0xFEu          /* 0xF111: change the speed only */

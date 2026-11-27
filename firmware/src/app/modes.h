@@ -47,7 +47,7 @@ typedef struct {
 void modes_snapshot(modes_persist_t *p);
 void modes_restore(const modes_persist_t *p, uint32_t now);   /* every field is range-checked */
 void modes_defaults(uint32_t now);                            /* factory settings, blank picture */
-const uint8_t *modes_canvas(void);                            /* 32*32*3 bytes, [y][x][rgb] */
-void modes_restore_canvas(const uint8_t *px);
+const uint8_t *modes_canvas(void);                            /* GFX_W * GFX_H * 3 bytes, [y][x][rgb] */
+void modes_restore_canvas(unsigned off, const uint8_t *px, unsigned n);   /* n bytes of it from byte off */
 const uint8_t *modes_textbits(unsigned *len);                 /* NULL unless the text is a picture strip */
 int  modes_restore_textbits(const uint8_t *p, unsigned len);  /* 1 = valid and taken */

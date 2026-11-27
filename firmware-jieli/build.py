@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Build openipixelcolor for a JieLi panel: app.bin with JieLi's AC63 SDK and toolchain, packed into a .ufw.
+"""Build openipixelcolor for the JieLi panels: app.bin with JieLi's AC63 SDK and toolchain, packed into a .ufw.
 
-usage: python3 -I build.py [--sdk DIR] [--toolchain DIR] [--board tr2410r003] [--version N] [--out DIR] [-j N]
+usage: python3 -I build.py [--sdk DIR] [--toolchain DIR] [--board all|tr2410r003|...] [--version N] [--out DIR] [-j N]
+
+The boards are the JieLi ones in firmware/boards.json (their profiles in boards/); the files are named as in a
+release (tools/ci/firmware_files.py): openipixelcolor-<version>-jieli-<w>x<h>.ufw.
 
 Needs (see README.md): JieLi's Linux toolchain (default ~/jieli/toolchain) and a clone of
 https://github.com/Jieli-Tech/fw-AC63_BT_SDK at SDK_COMMIT (default ~/jieli/fw-AC63_BT_SDK). The build works in
@@ -12,6 +15,7 @@ platform layer (firmware-jieli/src) are added.
 """
 import argparse
 import os
+import re
 import resource
 import shutil
 import subprocess
@@ -20,6 +24,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(HERE, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "ci"))
+import firmware_files  # noqa: E402
 import ufw_check  # noqa: E402
 import ufw_pack  # noqa: E402
 
@@ -27,9 +33,10 @@ SDK_COMMIT = "fdc018de81629e21e594d677cf05f87d288be0f0"
 BOARD_DIR = "apps/spp_and_le/board/br23"            # AC635N
 UP = "../../../.."                                    # from BOARD_DIR to the SDK root (the Makefile's ROOT_PREFIX)
 REPLACED = [f"{UP}/apps/spp_and_le/examples/trans_data/ble_trans.c"]
+EXTRA = {29: [f"{UP}/cpu/br23/pap.c"]}               # SDK drivers a board needs that the example doesn't build
 APP_SKIP = {"app_port.c", "ota.c"}                    # the other boards' platform pieces
-FAMILY = {"tr2410r003": 23}
-PANEL = {"tr2410r003": "48x24"}
+BOARDS = {b["board"]: b for b in firmware_files.BOARDS if b["chip"] == "jieli"}
+MIN_HEAP = 40 * 1024                                  # RAM left for JieLi's system and Bluetooth (heap)
 
 
 def run(cmd, **kw):
@@ -73,33 +80,33 @@ def sources():
             + [f"{UP}/apps/oipc/firmware/src/drv/gamma_lut.c"])
 
 
-def main():
-    home = os.path.expanduser("~")
-    ap = argparse.ArgumentParser(description="Build openipixelcolor for a JieLi panel.")
-    ap.add_argument("--sdk", default=os.path.join(home, "jieli", "fw-AC63_BT_SDK"))
-    ap.add_argument("--toolchain", default=os.path.join(home, "jieli", "toolchain"))
-    ap.add_argument("--board", default="tr2410r003", choices=sorted(FAMILY))
-    ap.add_argument("--version", type=int, default=100)
-    ap.add_argument("--out", default=os.path.join(HERE, "build"))
-    ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--clean", action="store_true", help="build every file again (the CI does)")
-    a = ap.parse_args()
-    sdk, tc = os.path.abspath(a.sdk), os.path.abspath(a.toolchain)
+def ram_left(sdk):
+    """(bytes the program's data takes, bytes left for the heap) from the linker's map"""
+    sym = {}
+    for line in open(os.path.join(sdk, "cpu", "br23", "tools", "sdk.map"), encoding="utf-8", errors="replace"):
+        m = re.match(r"\s+0x([0-9a-f]+)\s+(RAM_USED|_HEAP_END) = ", line)
+        if m:
+            sym[m.group(2)] = int(m.group(1), 16)
+    return sym["RAM_USED"], sym["_HEAP_END"] - sym["RAM_USED"]
+
+
+def build(a, sdk, tc, b):
     tool_dir = os.path.join(tc, "pi32v2", "bin")
-
-    prepare_sdk(sdk)
+    objs = f"objs_oipc_{b['board']}"                    # one per board: the flags differ
     if a.clean:
-        shutil.rmtree(os.path.join(sdk, BOARD_DIR, "objs_oipc"), ignore_errors=True)
-    src =[f for f in make_var(sdk, tc, "c_SRC_FILES") if f not in REPLACED] + sources()
+        shutil.rmtree(os.path.join(sdk, BOARD_DIR, objs), ignore_errors=True)
+    have = make_var(sdk, tc, "c_SRC_FILES")
+    src = [f for f in have if f not in REPLACED] + [f for f in EXTRA.get(b["family"], []) if f not in have] + sources()
     includes = [f"-I{UP}/apps/oipc/firmware/src", f"-I{UP}/apps/oipc/firmware-jieli/src"] + make_var(sdk, tc, "INCLUDES")
-    defines = make_var(sdk, tc, "DEFINES") + [f"-DBOARD_FAMILY={FAMILY[a.board]}", "-DANIM_SLOTS_INT=0u",
-                                               f"-DFW_VERSION={a.version}"]
-
-    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)   # the linker opens many files (JieLi's README)
-    resource.setrlimit(resource.RLIMIT_NOFILE, (min(8192, hard), hard))
-    run(["make", "-C", os.path.join(sdk, BOARD_DIR), f"-j{a.j}", f"TOOL_DIR={tool_dir}", "BUILD_DIR=objs_oipc",
+    defines = make_var(sdk, tc, "DEFINES") + [f"-DBOARD_FAMILY={b['family']}", f"-DFW_VERSION={a.version}"]
+    run(["make", "-C", os.path.join(sdk, BOARD_DIR), f"-j{a.j}", f"TOOL_DIR={tool_dir}", f"BUILD_DIR={objs}",
          "RUN_POST_SCRIPT=true", "c_SRC_FILES=" + " ".join(src), "INCLUDES=" + " ".join(includes),
          "DEFINES=" + " ".join(defines)])
+
+    used, heap = ram_left(sdk)
+    print(f"{b['board']} ({b['panel']}): RAM {used // 1024} KiB used, {heap // 1024} KiB left for the system")
+    if heap < MIN_HEAP:
+        sys.exit(f"too little RAM left: {heap} bytes, at least {MIN_HEAP} needed")
 
     elf = os.path.join(sdk, "cpu", "br23", "tools", "sdk.elf")
     os.makedirs(a.out, exist_ok=True)
@@ -111,12 +118,12 @@ def main():
             parts.append(f.read())
         os.remove(p)
     app = b"".join(parts)
-    with open(os.path.join(a.out, "app.bin"), "wb") as f:
+    with open(os.path.join(a.out, f"app-{b['board']}.bin"), "wb") as f:
         f.write(app)
 
-    board = ufw_pack.load_board(os.path.join(HERE, "boards", a.board))
+    board = ufw_pack.load_board(os.path.join(HERE, "boards", b["board"]))
     ufw = ufw_pack.build_ufw(board, ufw_pack.sdk_parts(os.path.join(sdk, "cpu", "br23", "tools"), app))
-    name = os.path.join(a.out, f"openipixelcolor-{a.version}-family{FAMILY[a.board]}-{PANEL[a.board]}.ufw")
+    name = os.path.join(a.out, firmware_files.name(a.version, b))
     with open(name, "wb") as f:
         f.write(ufw)
     got, _ = ufw_check.check(board, ufw)
@@ -124,6 +131,26 @@ def main():
         sys.exit("the packed file doesn't hold the app that was built")
     print(f"app.bin {len(app)} bytes (.text {len(parts[0])}, .data {len(parts[1])})")
     print(f"{name}: {len(ufw)} bytes, checked")
+
+
+def main():
+    home = os.path.expanduser("~")
+    ap = argparse.ArgumentParser(description="Build openipixelcolor for the JieLi panels.")
+    ap.add_argument("--sdk", default=os.path.join(home, "jieli", "fw-AC63_BT_SDK"))
+    ap.add_argument("--toolchain", default=os.path.join(home, "jieli", "toolchain"))
+    ap.add_argument("--board", default="all", choices=["all", *sorted(BOARDS)])
+    ap.add_argument("--version", type=int, default=100)
+    ap.add_argument("--out", default=os.path.join(HERE, "build"))
+    ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--clean", action="store_true", help="build every file again (the CI does)")
+    a = ap.parse_args()
+    sdk, tc = os.path.abspath(a.sdk), os.path.abspath(a.toolchain)
+    prepare_sdk(sdk)
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)   # the linker opens many files (JieLi's README)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(8192, hard), hard))
+    os.makedirs(a.out, exist_ok=True)
+    for name in sorted(BOARDS) if a.board == "all" else [a.board]:
+        build(a, sdk, tc, BOARDS[name])
 
 
 if __name__ == "__main__":

@@ -4,10 +4,6 @@
 #pragma once
 #include <stdint.h>
 
-/* the panel's pins (48 x 24, JieLi AC635N): docs/OTHER-PANELS.md "The JieLi 48 x 24 panel" */
-#define OIPC_PANEL_W     48
-#define OIPC_PANEL_H     24
-
 /* the app task (oipc_main.c), started when Bluetooth starts */
 void oipc_start(void);
 
@@ -19,9 +15,8 @@ int  oipc_ble_connected(void);
 void oipc_link_rx(const uint8_t *data, unsigned len);      /* Bluetooth task: bytes written to FA02 */
 void oipc_link_reset(void);                                /* a connection began or ended */
 
-/* storage (port_app.c): settings, picture and text strip kept in RAM, written to the external flash */
+/* storage (port_app.c): settings, picture and text strip in the external flash */
 void oipc_storage_load(void);
-void oipc_storage_tick(void);
 
 /* key on PB01 (port_sys.c), polled from the app task every few ms */
 void oipc_key_poll_hw(uint32_t now);

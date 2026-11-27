@@ -40,6 +40,14 @@ static uint8_t flash_mem[0x200000u - ANIM_BASE];
 static int fl_erases, fl_programs, fl_bad, fl_cut = -1;
 
 const void *app_flash_ptr(uint32_t a) { return flash_mem + (a - FL_BASE); }
+int app_flash_busy(void) { return 0; }
+
+int app_flash_read(uint32_t a, void *d, uint32_t n)
+{
+    if (a < FL_BASE || a + n > FL_BASE + sizeof flash_mem) return -1;
+    memcpy(d, flash_mem + (a - FL_BASE), n);
+    return 0;
+}
 
 int app_flash_program(uint32_t a, const void *src, uint32_t n)
 {

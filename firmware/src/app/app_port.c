@@ -24,6 +24,16 @@ void app_reply(uint16_t cmd, uint8_t status, const uint8_t *extra, unsigned n)
  * cache may still hold the old bytes); they keep their own copy in RAM. */
 const void *app_flash_ptr(uint32_t addr) { return (const void *)(uintptr_t)addr; }
 
+int app_flash_read(uint32_t addr, void *dst, uint32_t len)
+{
+    const uint8_t *s = app_flash_ptr(addr);
+    uint8_t *d = dst;
+    while (len--) *d++ = *s++;
+    return 0;
+}
+
+int app_flash_busy(void) { return 0; }
+
 /* An erase keeps interrupts off for ~0.5 s, so the row scan stops and the row latched at that moment
  * would stay lit at full duty. Blank the picture and let two rows go by first: the panel goes dark
  * briefly instead of flashing one bright line. The main loop draws the next frame afterwards.

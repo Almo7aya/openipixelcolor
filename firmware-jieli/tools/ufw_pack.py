@@ -160,7 +160,9 @@ def build_flash(b, v, parts):
     app_off = 0x120
     cfg_off = app_off + len(app)
     area_len = cfg_off + len(cfg)
-    total = align(bank + area_len, sector)
+    # JieLi's tool leaves room after the area: 8 bytes before a sector's end it adds another sector (the
+    # vendor's 96 x 16 file 18.21), 32 bytes before it doesn't (48 x 24, 23.11)
+    total = align(bank + area_len + 0x20, sector)
 
     files = b"".join([
         _entry(crc16(app), app_off, len(app), 0x82, 0xFF, 0, _name16("app.bin")),

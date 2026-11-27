@@ -94,7 +94,6 @@ static void app_task(void *arg)
                 display_show(fb);
             }
             settings_tick(now, !ota_active());
-            oipc_storage_tick();
         }
         if (!stable && now - boot_ms >= STABLE_MS) { stable = 1; boots_write(0); }
         os_time_dly(1);
