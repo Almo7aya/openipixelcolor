@@ -99,13 +99,16 @@ the one for the connected panel.
 | iPixel Color 32 × 32, MVSilicon P2064AF2 board | 3 | **Supported, tested** (v100 and later) |
 | iPixel Color 32 × 32, sibling boards | 8, 13 | Built, **not tested** on a real panel |
 | iPixel Color 64 × 64 | 2, 4, 5, 7, 10, 16 | Built, **not tested** on a real panel; the 32 × 32 picture is shown at twice the size |
-| iPixel Color 48 × 24, JieLi AC635N board (IDs 0001 / 15) | 23 | Built ([firmware-jieli](firmware-jieli)), **not tested** on a real panel; the 32 × 32 picture is shown at 24 × 24 in the middle |
-| Other iPixel Color panels (other JieLi boards: 16 × 32 and others) | 11, 12, 14, 15, 17–22, 24–27 and more | Not yet ([what is known](docs/OTHER-PANELS.md)); the web app connects and detects the size |
+| iPixel Color 48 × 24, JieLi AC635N board (IDs 0001 / 15) | 23 | Built ([firmware-jieli](firmware-jieli)), **not tested** on a real panel; everything drawn at 48 × 24 |
+| iPixel Color 32 × 16 flexible panel (sold as 16 × 32), JieLi (IDs 0001 / 06) | 17 | Built, **not tested**; drawn at 32 × 16 |
+| iPixel Color 96 × 16 flexible panel (sold as 16 × 96), JieLi (IDs 0001 / 07) | 18 | Built, **not tested**; drawn at 96 × 16 |
+| iPixel Color 192 × 32 flexible panel (sold as 32 × 192), JieLi (IDs 0001 / 22) | 29 | Built, **not tested**; drawn at 192 × 32. Can't be installed over the stock firmware yet: it takes updates another way |
+| Other iPixel Color panels (other JieLi boards and models) | 11, 12, 14, 15, 19–22, 24–28 and more | Not yet ([what is known](docs/OTHER-PANELS.md)); the web app connects and detects the size |
 | Panels for other apps | – | No |
 
 > [!WARNING]
 > The untested builds were made from what each panel's own firmware does (for the MVSilicon boards: same chip
-> family, same update path, same Bluetooth link as the tested board; for the 48 × 24: JieLi's own SDK and update
+> family, same update path, same Bluetooth link as the tested board; for the JieLi panels: JieLi's own SDK and update
 > service, as its stock firmware), but nobody has tried them on one yet. **Installing one is at your own risk:**
 > if it doesn't start, the panel may not be recoverable (the MVSilicon boards have no programming port; a JieLi
 > board needs JieLi's USB updater). The web app asks you to confirm that before it installs one. If you try one,

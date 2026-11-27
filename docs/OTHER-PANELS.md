@@ -12,8 +12,7 @@ listed at the end; facts from other projects are described in our own words, no 
 |---|---|---|---|
 | MVSilicon P2064AF2 (NDS32) | 32 × 32 (this project) | the chip's own 2 MiB flash | none: no programming port, so a build that can't take updates stays |
 | JieLi AC6951C (BR23 family) | a 16 × 32 and a 32 × 16 panel; probably also the 32-wide board mapped in iPixel-CFW #3 | probably an external SPI flash chip (ZBIT ZB25VQ32, 4 MiB) | the flash chip can be read and written with a clip (below) |
-| JieLi AC635N | 48 × 24 (firmware 23.x, updated through JieLi's library, below) | the chip's 1 MiB flash, in two program banks | JieLi's USB download mode (needs JieLi's USB updater); the second bank may let a failed update fall back (not verified) |
-| unknown | 192 × 32 (firmware 29.x) | unknown | unknown |
+| JieLi AC635N | 48 × 24 (firmware 23.x), the flexible 32 × 16 (17.x), 96 × 16 (18.x) and 192 × 32 (29.x); updated through JieLi's library (below) | the chip's 1 MiB flash, in two program banks | JieLi's USB download mode (needs JieLi's USB updater); the second bank may let a failed update fall back (not verified) |
 
 The model byte names the size, not the board: two panels of the same size may have different boards (see
 "MECHA" models below). That is why the web app goes by the stock firmware's family (its major version) as well
@@ -29,7 +28,7 @@ design, with its own update files.
 |---|---|---|---|---|
 | 32 × 32, P2064AF2 | `81` | 3.x (3.17) | Yes: it is that firmware's own update path | this project |
 | 48 × 24 | `89` | 23.09 (2025, Bluetooth module 1.15), later 23.11 | No: the family updates through JieLi's update service on another Bluetooth service (below; the panel never answered `0xC000`). openipixelcolor installs through that service instead (`firmware-jieli`, untested) | [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1), pypixelcolor #12, the app |
-| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried; the app sends an extra start command before updating this family (below) | ipixel-ble, the app |
+| 192 × 32 | `8F` | 29.12 (Bluetooth module 1.22) | Not tried; the app sends an extra start command before updating this family (below). Its program has no JieLi update service either, so openipixelcolor can't install over it yet | ipixel-ble, the app, the 29.12 file |
 
 ## How the iPixel Color app updates each family
 
@@ -104,11 +103,14 @@ sanded off, it was identified by its logo and pin-out):
   kagaimiq's jielie notes on the chip family (iPixel-CFW issue #1). JieLi also has an Android app for
   Bluetooth updates; whether these panels accept it is not known.
 
-## The JieLi 48 × 24 panel (family 23)
+## The JieLi panels
 
-From the vendor's update file 23.11 (the file the app installs on panels with the IDs `0001` / `15`) and the
-program inside it, read with JieLi's own disassembler. The port that uses these facts is in
+From the vendor's update files 23.11 (the file the app installs on 48 × 24 panels with the IDs `0001` / `15`),
+17.16 (32 × 16, `0001` / `06`), 18.21 (96 × 16, `0001` / `07`) and 29.12 (192 × 32, `0001` / `22`) and the
+programs inside them, read with JieLi's own disassembler. The port that uses these facts is in
 [`firmware-jieli`](../firmware-jieli): built and installable from the web app, not tried on a real panel yet.
+All four share the chip, the flash layout, the model key and JieLi's update scheme; the details below are the
+48 × 24's, then what the others do differently.
 
 - **Chip:** JieLi AC635N ("br23" in JieLi's AC63 SDK) with 1 MiB of flash and two program banks. The program
   runs from flash at `0x1E00120` and starts with the same start-up code as programs built with JieLi's public
@@ -144,6 +146,16 @@ program inside it, read with JieLi's own disassembler. The port that uses these 
   piece by piece (`0xE8`, `0xE5`) and writes it to its other bank, the result (`0xE6`) and a restart (`0xE7`).
   The iPixel Color app first sends `04 00 02 C0` on the panel's own command service. `webui/js/jlota.js`
   does the same.
+- **32 × 16 and 96 × 16:** the same pins as the 48 × 24, 16 rows at addresses 0-15. The stock firmware uses
+  eight bit planes, the lower four lit only while the next row's data is being shifted in.
+- **192 × 32:** two data lines per colour: PC0-PC2 for the top 16 rows, PC3-PC5 for the bottom 16, 16 row
+  addresses. The stock firmware reads PB7 at start: held low, the chip's parallel port sends a row's bytes
+  (one per column, the colour bits on its data lines D2-D7, which are PC0-PC5) with its write strobe on PA12 as
+  the shift clock, and the row address is on PA5-PA8; otherwise the program clocks PA5 itself and the address
+  is on PA6-PA10. Five bit planes, as on the 48 × 24.
+- **Product IDs** in the update files: `TR2311R003` (32 × 16), `TR2311R002` (96 × 16), `TR2412R011` (192 × 32).
+  Other boards share the families: 17.06 (`TR2403R005`, no write-protect table), 18.17 (`TR2401R010`, the
+  parallel port) and 29.08 (the same product ID as 29.12, IDs `0001` / `30`).
 
 ## Model byte
 

@@ -4,7 +4,8 @@
 import { $, $$, el, on, store, reducedMotion } from "./core.js";
 import { CMD, MODE } from "./protocol.js";
 import { panel, send, act } from "./ble.js";
-import { EFFECTS, CLOCKS, TESTS, previewOf } from "./catalog.js";
+import { EFFECTS, CLOCKS, TESTS, previewOf, previewDir, nativePreviews } from "./catalog.js";
+import { size } from "./size.js";
 import { toastError } from "./toast.js";
 import { go } from "./nav.js";
 
@@ -26,6 +27,16 @@ function tile(name, img, onclick) {
     el("span", { class: "name" }, name));
   b.addEventListener("click", onclick);
   return b;
+}
+
+/* Tiles and the LED dots in them take the panel's shape where there are previews at its size (wide panels get
+   wider tiles); the previews follow the panel that connects. */
+function panelShape() {
+  const [w, h] = nativePreviews() ? [size.w, size.h] : [32, 32], s = document.documentElement.style;
+  s.setProperty("--pw", w); s.setProperty("--ph", h);
+  s.setProperty("--tile-min", `${Math.min(360, Math.max(120, Math.round(60 * w / h)))}px`);
+  $$("#effectTiles .tile img").forEach((img, i) => { img.src = pic(previewOf(i ? "effect" : "welcome", i ? i - 1 : 0)); });
+  loadClockFiles();
 }
 
 function initEffects() {
@@ -57,9 +68,17 @@ let clockFiles = null;
 function showClockPreviews() {
   const v = ($("#h24").checked ? 0 : 1) + ($("#showDate").checked ? 0 : 2);
   $$("#clockTiles .tile img").forEach((img, i) => {
-    const src = pic(clockFiles && clockFiles[i] ? `previews/${clockFiles[i][v]}` : previewOf("clock", i));
+    const src = pic(clockFiles && clockFiles[i] ? `${previewDir()}/${clockFiles[i][v]}` : previewOf("clock", i));
     if (img.getAttribute("src") !== src) img.src = src;
   });
+}
+function loadClockFiles() {
+  const dir = previewDir();
+  clockFiles = null;
+  showClockPreviews();
+  fetch(`${dir}/clocks.json`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (Array.isArray(j) && j.length === CLOCKS.length && previewDir() === dir) { clockFiles = j; showClockPreviews(); }
+  }).catch(() => { /* the 24-hour, with-date previews stay */ });
 }
 function initClocks() {
   const grid = $("#clockTiles");
@@ -73,9 +92,8 @@ function initClocks() {
   }))));
   $("#h24").addEventListener("change", (e) => { store.set("clock.h24", e.target.checked); showClockPreviews(); });
   $("#showDate").addEventListener("change", (e) => { store.set("clock.date", e.target.checked); showClockPreviews(); });
-  fetch("previews/clocks.json").then((r) => (r.ok ? r.json() : null)).then((j) => {
-    if (Array.isArray(j) && j.length === CLOCKS.length) { clockFiles = j; showClockPreviews(); }
-  }).catch(() => { /* the 24-hour, with-date previews stay */ });
+  loadClockFiles();
+  on("size", panelShape);
 }
 
 function initTools() {

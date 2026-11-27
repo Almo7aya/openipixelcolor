@@ -1,5 +1,5 @@
 {
-  "about": "One build per vendor firmware family (the major number the stock firmware reports). chip: mvsilicon (built in firmware/) or jieli (built in firmware-jieli/); panel: what the build drives; models: the model bytes (0x8001 reply) its stock firmware reports; tested: tried on a real panel. JieLi boards: board is their profile in firmware-jieli/boards, ids the CID/PID their advertisement must carry (other models share the family), key and pid what their update files are made with. Board details: src/app/board.h, docs/OTHER-PANELS.md.",
+  "about": "One build per vendor firmware family (the major number the stock firmware reports). chip: mvsilicon (built in firmware/) or jieli (built in firmware-jieli/); panel: what the build drives; models: the model bytes (0x8001 reply) its stock firmware reports; tested: tried on a real panel. JieLi boards: board is their profile in firmware-jieli/boards, ids the CID/PID their advertisement must carry (other models share the family), key and pid what their update files are made with; from_stock false: the stock firmware doesn't take updates the way the web app installs them (yet), so it installs only over openipixelcolor. Board details: src/app/board.h, docs/OTHER-PANELS.md.",
   "boards": [
     { "family": 3,  "chip": "mvsilicon", "panel": "32x32",  "models": [129],    "tested": true },
     { "family": 8,  "chip": "mvsilicon", "panel": "32x32",  "models": [129],    "tested": false },
@@ -17,6 +17,6 @@
     { "family": 23, "chip": "jieli",     "panel": "48x24",  "models": [137],    "tested": false,
       "board": "tr2410r003", "ids": "0001/15", "key": 56162, "pid": "TR2410R003" },
     { "family": 29, "chip": "jieli",     "panel": "192x32", "models": [143],    "tested": false,
-      "board": "tr2412r011", "ids": "0001/22", "key": 56162, "pid": "TR2412R011" }
+      "board": "tr2412r011", "ids": "0001/22", "key": 56162, "pid": "TR2412R011", "from_stock": false }
   ]
 }
