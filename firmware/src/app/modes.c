@@ -41,7 +41,8 @@ static const char *const DEFAULT_TEXT = "openipixelcolor " FW_VERSION_STR " - he
 /* ------------------------------------------------------------------------------------------------ */
 static void start_effect(unsigned e, uint32_t now)
 {
-    S.effect = (uint8_t)(e % effect_count);
+    e %= effect_count;
+    S.effect = (uint8_t)(effect_ok(e) ? e : effect_next(e));      /* one this panel leaves out: the next */
     S.effect_since = now;
     effects[S.effect].init();
 }
@@ -178,7 +179,7 @@ void modes_restore(const modes_persist_t *p, uint32_t now)
     if (p->ver < 1 || p->ver > MODES_PERSIST_VER) return;
     S.text_kind = (uint8_t)(p->ver >= 2 && p->text_kind == 1 && textfx_count() ? 1 : 0);   /* playlist restored first */
     S.pmode = (uint8_t)(lasting(p->mode) ? p->mode : MODE_EFFECT);
-    S.effect = (uint8_t)(p->effect < effect_count ? p->effect : 0);
+    S.effect = (uint8_t)(effect_ok(p->effect) ? p->effect : effect_next(p->effect % effect_count));
     S.autoplay = p->autoplay ? 1 : 0;
     unsigned ap = (unsigned)p->autoplay_lo | ((unsigned)p->autoplay_hi << 8);
     S.autoplay_s = (uint16_t)(ap < 3 ? 3 : ap);
@@ -428,8 +429,8 @@ void modes_key(int ev, uint32_t now)
     switch (S.mode) {
     case MODE_EFFECT:
         S.autoplay = 0;
-        if (S.effect + 1u >= effect_count) modes_set(MODE_CLOCK, 0, now);
-        else start_effect(S.effect + 1u, now);
+        if (effect_next(S.effect) <= S.effect) modes_set(MODE_CLOCK, 0, now);   /* after the last one */
+        else start_effect(effect_next(S.effect), now);
         break;
     case MODE_CLOCK:
         if (S.clock_style + 1u >= CLOCK_STYLES) modes_set(MODE_TEXT, 0, now);

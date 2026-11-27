@@ -38,7 +38,9 @@ expects from a panel.
 
 Other models share some of these firmware families (17.06, 18.17 and 29.08 are other boards): the web app only
 offers a build to a panel whose IDs match. The 192 × 32's stock firmware has no JieLi update service (the iPixel
-Color app updates it with its own commands), so the web app can't install over it yet.
+Color app updates it with its own commands), so the web app can't install over it yet. It also has less memory to
+spare than the others: the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants,
+maze) are left out on it (`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
 
 ## Building
 
@@ -50,7 +52,7 @@ python3 -I firmware-jieli/build.py --version 108     # every board -> firmware-j
 python3 -I firmware-jieli/build.py --board tr2410r003 --version 108                # one board
 ```
 
-Each build also prints how much RAM is left for JieLi's system and Bluetooth (heap); it stops below 40 KiB.
+Each build also prints how much RAM is left for JieLi's system and Bluetooth (heap); it stops below 48 KiB.
 
 Neither the toolchain nor the SDK is part of this repository. `build.py` works in the SDK's folder: it applies
 `sdk.patch` (two update banks, JieLi's update service on, the debug UART and the SDK's key handling off, the CPU

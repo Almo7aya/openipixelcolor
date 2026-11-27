@@ -274,7 +274,7 @@ static void start_msg(unsigned i, uint32_t now, int first)
     if (m->kind == K_FONT) { font_build(m, now); R.w = fw; R.h = fh; fnext = now + 500; }
     else { R.w = m->w; R.h = m->h; }
     geometry(m);
-    if (first && m->st[13] >= 2 && (unsigned)(m->st[13] - 2) < effect_count) effects[m->st[13] - 2].init();
+    if (first && m->st[13] >= 2 && effect_ok(m->st[13] - 2u)) effects[m->st[13] - 2].init();
     phase_start(R.marquee ? PH_HOLD : PH_IN, now);
 }
 
@@ -408,7 +408,7 @@ static rgb_t text_color(const uint8_t *st, int c, int r, int x, int y, int piece
 static void background(const uint8_t *st, uint32_t now)
 {
     unsigned bg = st[13], dim = st[14] ? st[14] : 90;
-    if (bg >= 2 && bg - 2u < effect_count) {            /* drawn into the frame, then dimmed in place */
+    if (bg >= 2 && effect_ok(bg - 2u)) {                /* drawn into the frame, then dimmed in place */
         effects[bg - 2].frame(now);
         gfx_noclip();
         uint8_t *d = &(*gfx_fb())[0][0][0];

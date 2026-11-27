@@ -35,14 +35,20 @@ typedef struct { int32_t x; int16_t y, vx, vy; uint8_t ph, per; } fly_t;
 #define NBALL  NSTRIP
 
 typedef union {
+#if SAND_FITS                                                             /* fx_sim.h */
     struct { uint8_t g[GFX_H][GFX_W]; uint16_t n; uint8_t drain, hue; uint32_t since; } sand;
+#endif
+#if ANTS_FITS
     struct { uint8_t g[GFX_H][GFX_W]; struct { uint8_t x, y, d; } a[NANT]; uint16_t frames; } ant;
+#endif
     struct { boid_t b[NBOID]; } flock;
     struct { flake_t f[NSNOW]; uint16_t pile[GFX_W]; uint8_t melt; } snow;   /* pile: 1/16 px */
     struct { fish_t f[NFISH]; bubble_t b[NBUB]; } aqua;
     struct { fly_t f[NFLY]; } fly;
     /* per cell: flags, and the distance from the start (mod 256: neighbours differ by one, that's all it needs) */
+#if MAZE_FITS
     struct { uint8_t f[MZN], dist[MZN]; uint16_t stk[MZN], q[MZN], sp, qh, qt, cur; uint8_t phase, layer; uint32_t t0; } maze;
+#endif
     struct { uint16_t a[GFX_W], i, j, k, lo, hi, hi1, hi2, wait; uint8_t algo, phase, dir; } sort;
     struct { uint8_t brick[NROW][NCOL]; int32_t bx[NBALL], by[NBALL], px; int16_t vx[NBALL], vy[NBALL]; uint8_t wait; } brk;
 } fx_t;
@@ -65,6 +71,7 @@ void ocean_frame(uint32_t t)
         }
 }
 
+#if SAND_FITS
 /* ---- falling sand: a moving spout fills the box (one per 32 columns), then the floor opens ------ */
 #define SAND_FULL   FX_AREA(600)                                       /* grains: then the floor opens */
 #define NSPOUT      (GFX_W / 32 > 1 ? GFX_W / 32 : 1)
@@ -113,6 +120,9 @@ void sand_frame(uint32_t t)
         }
 }
 
+#endif /* SAND_FITS */
+
+#if ANTS_FITS
 /* ---- Langton's ants: three ants (more on big panels) turning on the colours they leave ---------- */
 void ants_init(void)
 {
@@ -145,6 +155,8 @@ void ants_frame(uint32_t t)
         }
     for (int i = 0; i < NANT; i++) gfx_px(X.ant.a[i].x, X.ant.a[i].y, RGB(255, 255, 255));
 }
+
+#endif /* ANTS_FITS */
 
 /* ---- flock: boids keeping together, lining up, keeping apart (a lure for each stretch of a strip) */
 #define FLW (GFX_W * 256)                                             /* the world wraps around: 1/256 px */
@@ -404,6 +416,7 @@ void ffly_frame(uint32_t t)
     }
 }
 
+#if MAZE_FITS
 /* ---- maze: carved (depth first), flooded from the start, the way out traced -------------------- */
 /* about as long at every size: carving steps and flood layers a frame grow with the maze */
 #define MZ_STEPS  (MZN / 72 > 4 ? MZN / 72 : 4)
@@ -511,6 +524,8 @@ void maze_frame(uint32_t t)
     gfx_px(1, 1, RGB(60, 255, 90)); gfx_px(2 * MZW - 1, 2 * MZH - 1, RGB(255, 60, 60));
     if (X.maze.phase == 0 && X.maze.sp) { int c = X.maze.stk[X.maze.sp - 1]; gfx_px(2 * (c % MZW) + 1, 2 * (c / MZW) + 1, RGB(255, 255, 255)); }
 }
+
+#endif /* MAZE_FITS */
 
 /* ---- sorting: bubble, cocktail shaker, insertion and selection sort, one after another ---------- */
 /* a bar for every column; on wide panels more comparisons a frame, so a sort takes about as long */

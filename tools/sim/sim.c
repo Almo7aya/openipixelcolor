@@ -760,7 +760,7 @@ static int previews_out(void)
     for (unsigned e = 0; e < effect_count; e++) {
         char label[32];
         snprintf(label, sizeof label, "effect %02u", e);
-        if (!wanted(label)) continue;
+        if (!wanted(label) || !effect_ok(e)) continue;             /* not on this panel: no preview */
         uint8_t m[2] = { MODE_EFFECT, (uint8_t)e };
         cmd(0xF101, m, 2);
         for (uint32_t t = 0; t < 1500; t += 25) { now += 25; modes_render(&fb, now); }   /* let it settle */
@@ -819,6 +819,7 @@ int main(int argc, char **argv)
     uint8_t off[3] = { 0, 20, 0 };
     cmd(0xF104, off, 3);                                         /* autoplay off */
     for (unsigned e = 0; e < effect_count; e++) {
+        if (!effect_ok(e)) continue;
         uint8_t slot[3] = { 1, 0, (uint8_t)e };
         cmd(0x8008, slot, 3);                                    /* vendor app's "show slot" command */
         run(effects[e].name, 6000, S5, 5);

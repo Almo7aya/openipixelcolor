@@ -37,6 +37,13 @@ function panelShape() {
   s.setProperty("--tile-min", `${Math.min(360, Math.max(120, Math.round(60 * w / h)))}px`);
   $$("#effectTiles .tile img").forEach((img, i) => { img.src = pic(previewOf(i ? "effect" : "welcome", i ? i - 1 : 0)); });
   loadClockFiles();
+  /* a panel leaves out effects that don't fit its memory: previews/<w>x<h>/effects.json lists the ones it has */
+  const dir = previewDir(), tiles = $$("#effectTiles .tile[data-mode='0']");
+  tiles.forEach((t) => { t.hidden = false; });
+  if (!nativePreviews()) return;
+  fetch(`${dir}/effects.json`).then((r) => (r.ok ? r.json() : null)).then((have) => {
+    if (Array.isArray(have) && previewDir() === dir) tiles.forEach((t) => { t.hidden = !have.includes(Number(t.dataset.arg)); });
+  }).catch(() => { /* all shown */ });
 }
 
 function initEffects() {

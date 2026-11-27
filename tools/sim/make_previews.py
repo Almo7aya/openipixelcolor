@@ -54,6 +54,10 @@ def main():
     index = [[clocks[face][v] for v in VARIANTS] for face in sorted(clocks)]
     with open(os.path.join(out, "clocks.json"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("[\n" + ",\n".join("  " + json.dumps(row) for row in index) + "\n]\n")
+    # the effects this size has (a panel leaves out those that don't fit its memory: effects.h)
+    have = sorted(int(label.split()[1]) for label in groups if label.startswith("effect "))
+    with open(os.path.join(out, "effects.json"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(have) + "\n")
     total = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out))
     clock_files = len({f for row in index for f in row})
     print(f"{len(written)} previews ({clock_files} files for {len(index) * 4} clock versions), {total // 1024} KB in {out}")

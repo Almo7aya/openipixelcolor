@@ -41,6 +41,12 @@ typedef struct { uint16_t x; int16_t y, vx, vy; uint8_t hue; } ball_t;      /* x
 #define RIP_IW (GFX_W / RIP_SX - 2)
 #define RIP_IH (GFX_H - 2)
 
+/* What doesn't fit the effect memory is left out (the 192 x 32 panel, board.h): effects[] has a gap there,
+   which the panel skips and the web app doesn't offer. The sums are at least the size of the state below. */
+#define FIRE_FITS ((GFX_H + 2) * GFX_W <= FX_SCRATCH_BYTES)
+#define LIFE_FITS (GFX_H * GFX_W + 3 * GFX_W + 16 <= FX_SCRATCH_BYTES)
+#define RIP_FITS  (RIP_IH * RIP_IW * 4 + 12 <= FX_SCRATCH_BYTES)
+
 /* snake: cells of 2 x 2 px; the body ring holds the whole board; an apple per square of the board */
 #define SN_W (GFX_W / 2)
 #define SN_H (GFX_H / 2)
@@ -54,13 +60,19 @@ typedef struct { uint16_t x; int16_t y, vx, vy; uint8_t hue; } ball_t;      /* x
 #define PG_SCORE (GFX_W / 8 > 4 ? GFX_W / 8 : 4)
 
 static union {
+#if FIRE_FITS
     uint8_t heat[GFX_H + 2][GFX_W];                                 /* fire */
+#endif
     struct { drop_t d[GFX_W]; } mx;                                 /* matrix */
     struct { star_t s[NSTAR]; } sf;                                 /* starfield */
+#if LIFE_FITS
     struct { uint8_t c[GFX_H][GFX_W], row[2][GFX_W], top[GFX_W];    /* life: the grid and old rows */
              uint8_t hue; uint16_t gen, stale, pop; uint32_t last; } life;
+#endif
     struct { part_t p[NPART]; uint32_t next; } fw;                  /* fireworks */
+#if RIP_FITS
     struct { uint32_t next; int16_t a[RIP_IH][RIP_IW], b[RIP_IH][RIP_IW]; uint8_t flip; } rip;
+#endif
     struct { uint8_t bx[SN_N], by[SN_N]; uint8_t occ[SN_H][SN_W]; uint16_t len, head;
              uint8_t ax[SN_APPLES], ay[SN_APPLES]; int8_t dx, dy; uint32_t last, dead; } sn;   /* snake */
     struct { int32_t bx, by, vx, vy, p1, p2; uint8_t s1, s2; } pong;
@@ -86,6 +98,7 @@ static void plasma_frame(uint32_t t)
         }
 }
 
+#if FIRE_FITS
 /* ---- fire ------------------------------------------------------------------------------------ */
 static rgb_t fire_pal(unsigned h)
 {
@@ -119,6 +132,8 @@ static void fire_frame(uint32_t t)
     for (int y = 0; y < GFX_H; y++)
         for (int x = 0; x < GFX_W; x++) gfx_px(x, y, fire_pal(M.heat[y + 1][x] * 7u));
 }
+
+#endif /* FIRE_FITS */
 
 /* ---- matrix rain ----------------------------------------------------------------------------- */
 static void matrix_init(void)
@@ -174,6 +189,7 @@ static void stars_frame(uint32_t t)
     }
 }
 
+#if LIFE_FITS
 /* ---- game of life ---------------------------------------------------------------------------- */
 static void life_seed(void)
 {
@@ -219,6 +235,8 @@ static void life_frame(uint32_t t)
         for (int x = 0; x < GFX_W; x++)
             if (M.life.c[y][x]) gfx_px(x, y, gfx_hsv((uint8_t)(M.life.hue + M.life.c[y][x] * 5), 210, 255));
 }
+
+#endif /* LIFE_FITS */
 
 /* ---- fireworks ------------------------------------------------------------------------------- */
 /* Speeds and gravity scale with the height, so rockets climb and bursts open to the same share of the
@@ -276,6 +294,7 @@ static void fw_frame(uint32_t t)
     }
 }
 
+#if RIP_FITS
 /* ---- water ripples --------------------------------------------------------------------------- */
 static void rip_init(void)
 {
@@ -325,6 +344,8 @@ static void rip_frame(uint32_t t)
         }
     }
 }
+
+#endif /* RIP_FITS */
 
 /* ---- sparkles -------------------------------------------------------------------------------- */
 static void sparkle_init(void) { gfx_fill(0); }
@@ -580,12 +601,24 @@ static void eq_frame(uint32_t t)
 /* ------------------------------------------------------------------------------------------------ */
 const effect_t effects[] = {
     { "plasma",    nop_init,     plasma_frame  },
+#if FIRE_FITS                                                       /* else a gap: effect_ok() */
     { "fire",      fire_init,    fire_frame    },
+#else
+    { "fire",      0,            0             },
+#endif
     { "matrix",    matrix_init,  matrix_frame  },
     { "starfield", stars_init,   stars_frame   },
+#if LIFE_FITS
     { "life",      life_init,    life_frame    },
+#else
+    { "life",      0,            0             },
+#endif
     { "fireworks", fw_init,      fw_frame      },
+#if RIP_FITS
     { "ripples",   rip_init,     rip_frame     },
+#else
+    { "ripples",   0,            0             },
+#endif
     { "sparkles",  sparkle_init, sparkle_frame },
     { "swirl",     nop_init,     swirl_frame   },
     { "tunnel",    nop_init,     tunnel_frame  },
@@ -617,14 +650,26 @@ const effect_t effects[] = {
     { "tartan",    fx_nop_init,  tartan_frame   },
     /* fx_sim.c (34..46) */
     { "ocean",     fx_nop_init,  ocean_frame    },
+#if SAND_FITS                                                       /* fx_sim.h */
     { "sand",      sand_init,    sand_frame     },
+#else
+    { "sand",      0,            0              },
+#endif
+#if ANTS_FITS
     { "ants",      ants_init,    ants_frame     },
+#else
+    { "ants",      0,            0              },
+#endif
     { "flock",     flock_init,   flock_frame    },
     { "galaxy",    fx_nop_init,  galaxy_frame   },
     { "snow",      snow_init,    snow_frame     },
     { "aquarium",  aqua_init,    aqua_frame     },
     { "fireflies", ffly_init,    ffly_frame     },
+#if MAZE_FITS
     { "maze",      maze_init,    maze_frame     },
+#else
+    { "maze",      0,            0              },
+#endif
     { "sorting",   sort_init,    sort_frame     },
     { "pendulums", pend_init,    pend_frame     },
     { "bricks",    brk_init,     brk_frame      },
@@ -651,3 +696,14 @@ const effect_t effects[] = {
     { "cassette",       fx_nop_init,    syn_cassette_frame  },
 };
 const unsigned effect_count = sizeof effects / sizeof effects[0];
+
+int effect_ok(unsigned e) { return e < effect_count && effects[e].frame != 0; }
+
+unsigned effect_next(unsigned e)
+{
+    for (unsigned k = 1; k <= effect_count; k++) {
+        unsigned n = (e + k) % effect_count;
+        if (effects[n].frame) return n;
+    }
+    return 0;
+}

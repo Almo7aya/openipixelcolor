@@ -102,7 +102,7 @@ the one for the connected panel.
 | iPixel Color 48 × 24, JieLi AC635N board (IDs 0001 / 15) | 23 | Built ([firmware-jieli](firmware-jieli)), **not tested** on a real panel; everything drawn at 48 × 24 |
 | iPixel Color 32 × 16 flexible panel (sold as 16 × 32), JieLi (IDs 0001 / 06) | 17 | Built, **not tested**; drawn at 32 × 16 |
 | iPixel Color 96 × 16 flexible panel (sold as 16 × 96), JieLi (IDs 0001 / 07) | 18 | Built, **not tested**; drawn at 96 × 16 |
-| iPixel Color 192 × 32 flexible panel (sold as 32 × 192), JieLi (IDs 0001 / 22) | 29 | Built, **not tested**; drawn at 192 × 32. Can't be installed over the stock firmware yet: it takes updates another way |
+| iPixel Color 192 × 32 flexible panel (sold as 32 × 192), JieLi (IDs 0001 / 22) | 29 | Built, **not tested**; drawn at 192 × 32, without six effects that don't fit its memory (fire, life, ripples, sand, ants, maze). Can't be installed over the stock firmware yet: it takes updates another way |
 | Other iPixel Color panels (other JieLi boards and models) | 11, 12, 14, 15, 19–22, 24–28 and more | Not yet ([what is known](docs/OTHER-PANELS.md)); the web app connects and detects the size |
 | Panels for other apps | – | No |
 

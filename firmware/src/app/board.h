@@ -63,6 +63,9 @@
 #define BOARD_PANEL_H      32
 #define BOARD_DEVICE_TYPE  0x8Fu
 #define BOARD_ORIENT_DEFAULT 0u
+/* effect memory (effects.h): less than 2 bytes a pixel, so JieLi's system keeps about 56 KiB. Effects with a
+   grid of the whole panel (fire, life, ripples, sand, ants, maze) don't fit and are left out here. */
+#define BOARD_FX_RAM       6144u
 #else
 #error "unknown BOARD_FAMILY: see firmware/boards.json"
 #endif

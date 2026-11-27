@@ -36,7 +36,7 @@ REPLACED = [f"{UP}/apps/spp_and_le/examples/trans_data/ble_trans.c"]
 EXTRA = {29: [f"{UP}/cpu/br23/pap.c"]}               # SDK drivers a board needs that the example doesn't build
 APP_SKIP = {"app_port.c", "ota.c"}                    # the other boards' platform pieces
 BOARDS = {b["board"]: b for b in firmware_files.BOARDS if b["chip"] == "jieli"}
-MIN_HEAP = 40 * 1024                                  # RAM left for JieLi's system and Bluetooth (heap)
+MIN_HEAP = 48 * 1024                                  # RAM left for JieLi's system and Bluetooth (heap)
 
 
 def run(cmd, **kw):
