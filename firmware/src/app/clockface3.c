@@ -302,7 +302,7 @@ static void face_station(const clock_tm_t *tm, uint32_t now, unsigned ms)
     const rgb_t ink = RGB(25, 25, 28), red = RGB(205, 30, 25);
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            int d = dist32[y][x];                                       /* 1/8 px from the centre */
+            int d = dist_tab[y][x];                                       /* 1/8 px from the centre */
             gfx_px(x, y, d < 118 ? RGB(236, 236, 230) : d < 127 ? RGB(70, 72, 78) : RGB(10, 10, 12));
         }
     for (int i = 0; i < 12; i++) aa_hand(248, 248, (i * 256 + 6) / 12, 186, 226, i % 3 ? 9 : 15, ink);
@@ -608,7 +608,7 @@ static void face_radar(const clock_tm_t *tm, int hh, int show_date, uint32_t now
     int sw = (int)((now % 4000u) * 256u / 4000u);
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            int d = dist32[y][x], a = (ang32[y][x] + 64) & 255, behind = (sw - a) & 255;
+            int d = dist_tab[y][x], a = (ang_tab[y][x] + 64) & 255, behind = (sw - a) & 255;
             if (d > 124) { gfx_px(x, y, 0); continue; }
             rgb_t c = RGB(0, 16, 6);
             if ((d > 36 && d < 44) || (d > 76 && d < 84) || d > 116) c = RGB(0, 55, 22);

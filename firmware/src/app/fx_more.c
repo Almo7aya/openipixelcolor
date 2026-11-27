@@ -225,9 +225,9 @@ void radar_frame(uint32_t t)
     uint8_t sweep = (uint8_t)(t / 9);
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            unsigned d = dist32[y][x];
+            unsigned d = dist_tab[y][x];
             if (d > 126) { gfx_px(x, y, 0); continue; }
-            unsigned ago = (uint8_t)(sweep - ang32[y][x]);
+            unsigned ago = (uint8_t)(sweep - ang_tab[y][x]);
             int g = ago < 70 ? 200 - (int)ago * 200 / 70 : 0;
             if (ago < 2) g = 255;
             int ring = (d % 40u) < 4u || d > 120;
@@ -238,7 +238,7 @@ void radar_frame(uint32_t t)
         }
     for (int i = 0; i < NBLIP; i++) {
         blip_t *b = &X.radar.b[i];
-        unsigned ago = (uint8_t)(sweep - ang32[(uint8_t)b->y & 31][(uint8_t)b->x & 31]);
+        unsigned ago = (uint8_t)(sweep - ang_tab[(uint8_t)b->y & 31][(uint8_t)b->x & 31]);
         if (ago < 4 && b->glow < 200) {
             b->glow = 255;
             if (b->life-- == 0) blip_reset(b);

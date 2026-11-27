@@ -46,7 +46,7 @@ static void plasma_frame(uint32_t t)
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
             unsigned v = sin8[(uint8_t)(x * 10 + t / 12)] + sin8[(uint8_t)(y * 12 + t / 9)]
-                       + sin8[(uint8_t)((x + y) * 7 + t / 15)] + sin8[(uint8_t)(dist32[y][x] * 2 - t / 7)];
+                       + sin8[(uint8_t)((x + y) * 7 + t / 15)] + sin8[(uint8_t)(dist_tab[y][x] * 2 - t / 7)];
             gfx_px(x, y, gfx_hsv((uint8_t)(v / 4 + t / 40), 255, 255));
         }
 }
@@ -273,8 +273,8 @@ static void swirl_frame(uint32_t t)
 {
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            uint8_t h = (uint8_t)(ang32[y][x] + dist32[y][x] * 3 + t / 8);
-            unsigned v = sin8[(uint8_t)(dist32[y][x] * 3 - t / 5)];
+            uint8_t h = (uint8_t)(ang_tab[y][x] + dist_tab[y][x] * 3 + t / 8);
+            unsigned v = sin8[(uint8_t)(dist_tab[y][x] * 3 - t / 5)];
             gfx_px(x, y, gfx_hsv(h, 240, (uint8_t)(70 + v * 185 / 255)));
         }
 }
@@ -284,9 +284,9 @@ static void tunnel_frame(uint32_t t)
 {
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            unsigned d = dist32[y][x];
+            unsigned d = dist_tab[y][x];
             unsigned depth = 4096u / (d + 12u);
-            unsigned u = (unsigned)(ang32[y][x] + t / 24);
+            unsigned u = (unsigned)(ang_tab[y][x] + t / 24);
             unsigned v = depth + t / 5;
             unsigned check = ((u >> 5) ^ (v >> 4)) & 1u;
             unsigned shade = d * 2u + 30u; if (shade > 255) shade = 255;

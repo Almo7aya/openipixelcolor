@@ -12,8 +12,8 @@ PYTHON  ?= python3
 
 BOARD_FAMILY ?= 3
 # boards on this chip (JieLi boards are built in ../firmware-jieli)
-FAMILIES     := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b.get('chip', 'mvsilicon') == 'mvsilicon'))")
-FAMILIES_64  := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b['panel'] == '64x64' and b.get('chip', 'mvsilicon') == 'mvsilicon'))")
+FAMILIES     := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b['chip'] == 'mvsilicon'))")
+FAMILIES_64  := $(shell $(PYTHON) -I -c "import json; print(' '.join(str(b['family']) for b in json.load(open('boards.json'))['boards'] if b['panel'] == '64x64' and b['chip'] == 'mvsilicon'))")
 
 ifeq ($(BOARD_FAMILY),3)
 BUILD   ?= build

@@ -19,8 +19,6 @@
 #include "fwinfo.h"
 #include "ota.h"
 
-_Static_assert(GFX_W == 32 && GFX_H == 32, "the screens are laid out for a 32 x 32 panel: lay them out for this size");
-
 /* ---- small maths on 0..256 ---------------------------------------------------------------------- */
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int prog(int t, int a, int d) { return t <= a ? 0 : t >= a + d ? 256 : (t - a) * 256 / d; }

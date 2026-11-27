@@ -120,7 +120,7 @@ jobs:
       - name: Display driver tests
         working-directory: tools/sim
         run: |
-          for f in $(python3 -c "import json; print(' '.join(str(b['family']) for b in json.load(open('../../firmware/boards.json'))['boards'] if b.get('chip', 'mvsilicon') == 'mvsilicon'))"); do
+          for f in $(python3 -c "import json; print(' '.join(str(b['family']) for b in json.load(open('../../firmware/boards.json'))['boards'] if b['chip'] == 'mvsilicon'))"); do
             gcc -O2 -std=gnu11 -Wall -Wextra -Werror -DBOARD_FAMILY=$f display_test.c ../../firmware/src/drv/gamma_lut.c -o dt
             ./dt
           done

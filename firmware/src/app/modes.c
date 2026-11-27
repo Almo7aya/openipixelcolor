@@ -113,7 +113,7 @@ int modes_restore_textbits(const uint8_t *p, unsigned len) { return textfx_load(
 
 static void clear_canvas(void)
 {
-    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) canvas[y][x][0] = canvas[y][x][1] = canvas[y][x][2] = 0;
+    for (int y = 0; y < GFX_H; y++) for (int x = 0; x < GFX_W; x++) canvas[y][x][0] = canvas[y][x][1] = canvas[y][x][2] = 0;
 }
 
 static void set_defaults(void)

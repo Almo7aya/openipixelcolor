@@ -115,8 +115,8 @@ void kaleido_frame(uint32_t t)
 {
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            uint8_t a = (uint8_t)(ang32[y][x] + t / 40);
-            int r = dist32[y][x];
+            uint8_t a = (uint8_t)(ang_tab[y][x] + t / 40);
+            int r = dist_tab[y][x];
             int seg = a & 31;
             if (a & 32) seg = 31 - seg;
             int v = SN(seg * 6 + t / 9) + SN(r * 2 - (int)(t / 6)) + SN(seg * 3 + r + t / 13) + SN(r * seg / 8 - (int)(t / 11));
@@ -167,7 +167,7 @@ void sunburst_frame(uint32_t t)
     uint8_t h = (uint8_t)(t / 70);
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            int a = ang32[y][x], r = dist32[y][x];
+            int a = ang_tab[y][x], r = dist_tab[y][x];
             int ray = SN(a * 10 + r * 2 - (int)(t / 7));            /* 10 rays, slightly curved */
             rgb_t c = ray > 0 ? gfx_hsv(h, 240, (uint8_t)(120 + ray)) : gfx_hsv((uint8_t)(h + 22), 255, (uint8_t)(60 + ray / 3 + 40));
             if (r < 64) {                                           /* the sun: white core, warm glow */
@@ -320,7 +320,7 @@ void globe_frame(uint32_t t)
     gfx_fade(90);
     for (int y = 0; y < 32; y++)                                     /* the glass */
         for (int x = 0; x < 32; x++) {
-            int d = dist32[y][x];
+            int d = dist_tab[y][x];
             if (d > 112 && d < 124) gfx_px_add(x, y, RGB(14, 4, 26));
         }
     for (int i = 0; i < 5; i++) {

@@ -2,13 +2,16 @@
  * stock firmware reports (3 for the 32 x 32 panel with the P2064AF2 board). Build another with
  * `make BOARD_FAMILY=<n>`; firmware/boards.json lists them and which have been tried on a real panel.
  *
- * All of them run on the same MVSilicon chip family, with the same update path and the same Bluetooth link
- * (docs/OTHER-PANELS.md). They differ in the panel:
- *  - families 3, 8, 13: 32 x 32, row address A-E on P1.8-12 (drv/display.c);
- *  - families 2, 4, 5, 7, 10, 16: 64 x 64, two RGB data triples, row address A-D from the LED controller
- *    and E on P1.12. Everything is drawn at 32 x 32 and shown at twice the size.
+ * Two chips (docs/OTHER-PANELS.md):
+ *  - MVSilicon (this directory's Makefile):
+ *    - families 3, 8, 13: 32 x 32, row address A-E on P1.8-12 (drv/display.c);
+ *    - families 2, 4, 5, 7, 10, 16: 64 x 64, two RGB data triples, row address A-D from the LED controller
+ *      and E on P1.12. Everything is drawn at 32 x 32 and shown at twice the size.
+ *  - JieLi AC635N (firmware-jieli): families 17 (32 x 16), 18 (96 x 16), 23 (48 x 24), 29 (192 x 32),
+ *    drawn at the panel's own size.
  *
- * BOARD_W x BOARD_H is the drawing size (GFX_W x GFX_H, animation files, 0xF113): 32 x 32 on every board.
+ * BOARD_W x BOARD_H is the drawing size (GFX_W x GFX_H, pictures, animation files, 0xF113). Everything the
+ * panel draws by itself (effects, clock faces, text, screens) is laid out for it at build time.
  * Apps learn the rest when they connect: the 0x8001 reply carries the vendor's model byte, and 0xF113 (panel
  * info) the drawing size, the board, the family and the panel's own size. */
 #pragma once
@@ -17,8 +20,7 @@
 #define BOARD_FAMILY 3
 #endif
 
-#define BOARD_W            32       /* drawing size */
-#define BOARD_H            32
+#define BOARD_JIELI        (BOARD_FAMILY == 17 || BOARD_FAMILY == 18 || BOARD_FAMILY == 23 || BOARD_FAMILY == 29)
 
 #if BOARD_FAMILY == 3 || BOARD_FAMILY == 8 || BOARD_FAMILY == 13
 #define BOARD_ID           1        /* 32 x 32, row address by GPIO (the P2064AF2 board and its siblings) */
@@ -38,13 +40,43 @@
 #define BOARD_ORIENT_DEFAULT 2u     /* vendor default 1 */
 #endif
 #elif BOARD_FAMILY == 23
-#define BOARD_ID           3        /* 48 x 24, JieLi AC635N (firmware-jieli): drawn at 32 x 32, fitted to the panel */
+#define BOARD_ID           3        /* 48 x 24, JieLi AC635N (firmware-jieli), TR2410R003 */
 #define BOARD_PANEL_W      48
 #define BOARD_PANEL_H      24
 #define BOARD_DEVICE_TYPE  0x89u
 #define BOARD_ORIENT_DEFAULT 0u
+#elif BOARD_FAMILY == 17
+#define BOARD_ID           4        /* 32 x 16 flexible strip, JieLi AC635N, TR2311R003 */
+#define BOARD_PANEL_W      32
+#define BOARD_PANEL_H      16
+#define BOARD_DEVICE_TYPE  0x82u
+#define BOARD_ORIENT_DEFAULT 0u
+#elif BOARD_FAMILY == 18
+#define BOARD_ID           5        /* 96 x 16 flexible strip, JieLi AC635N, TR2311R002 */
+#define BOARD_PANEL_W      96
+#define BOARD_PANEL_H      16
+#define BOARD_DEVICE_TYPE  0x84u
+#define BOARD_ORIENT_DEFAULT 0u
+#elif BOARD_FAMILY == 29
+#define BOARD_ID           6        /* 192 x 32 flexible panel, JieLi AC635N, TR2412R011 */
+#define BOARD_PANEL_W      192
+#define BOARD_PANEL_H      32
+#define BOARD_DEVICE_TYPE  0x8Fu
+#define BOARD_ORIENT_DEFAULT 0u
 #else
 #error "unknown BOARD_FAMILY: see firmware/boards.json"
+#endif
+
+/* the drawing size: the panel's own on the JieLi boards, 32 x 32 on the MVSilicon ones (their 64 x 64 panels
+   show it at twice the size). The simulator and the panel preview may set it directly. */
+#ifndef BOARD_W
+#if BOARD_JIELI
+#define BOARD_W            BOARD_PANEL_W
+#define BOARD_H            BOARD_PANEL_H
+#else
+#define BOARD_W            32
+#define BOARD_H            32
+#endif
 #endif
 
 /* P0.31: the vendor firmware of these families makes it an output (role unknown) */

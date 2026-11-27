@@ -170,7 +170,7 @@ static void draw_rings(int hh, const clock_tm_t *tm, uint32_t now)
     unsigned fs = (tm->s * 1000u + ms) * 256u / 60000u;
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
-            unsigned d = dist32[y][x], a = (uint8_t)(ang32[y][x] + 64);        /* 0 = 12 o'clock, clockwise */
+            unsigned d = dist_tab[y][x], a = (uint8_t)(ang_tab[y][x] + 64);        /* 0 = 12 o'clock, clockwise */
             rgb_t c = 0;
             if (d >= 100 && d < 124)     c = a < fh ? gfx_hsv((uint8_t)(0 + a / 16), 230, (uint8_t)(120 + a * 135 / (fh + 1))) : RGB(28, 5, 6);
             else if (d >= 76 && d < 96)  c = a < fm ? gfx_hsv((uint8_t)(80 + a / 16), 230, (uint8_t)(120 + a * 135 / (fm + 1))) : RGB(4, 22, 8);

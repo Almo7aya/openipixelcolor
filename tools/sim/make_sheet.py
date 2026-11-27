@@ -1,28 +1,42 @@
-"""Turn tools/sim/frames.bin into a labelled contact sheet PNG (rows = scenes, 4x scaled frames).
-usage: python make_sheet.py frames.bin sheet.png
+"""Turn a simulator frame file (frames.bin, previews.bin, ...) into a labelled contact sheet PNG
+(rows = scenes, frames scaled up). Works at any drawing size (simfb.py).
+
+usage: python make_sheet.py frames.bin sheet.png [label prefix ...] [--max N]
+  label prefixes: only those scenes (e.g. "clock 03" "effect 1"); --max: at most N frames a row
 """
+import os
 import sys
-from collections import OrderedDict
+
 from PIL import Image, ImageDraw
 
-data = open(sys.argv[1], 'rb').read()
-rec = 32 + 32 * 32 * 3
-rows = OrderedDict()
-for off in range(0, len(data) - rec + 1, rec):
-    name = data[off:off + 32].split(b'\0')[0].decode()
-    rows.setdefault(name, []).append(data[off + 32:off + rec])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import simfb  # noqa: E402
 
-S, GAP, LABEL = 4, 4, 92
+args = sys.argv[1:]
+limit = 0
+if "--max" in args:
+    i = args.index("--max")
+    limit = int(args[i + 1])
+    del args[i:i + 2]
+src, dst, *prefixes = args
+w, h, rows = simfb.groups(src)
+if prefixes:
+    rows = {k: v for k, v in rows.items() if k.startswith(tuple(prefixes))}
+if limit:
+    rows = {k: v[::max(1, len(v) // limit)][:limit] for k, v in rows.items()}
+
+S = max(1, min(4, 512 // max(w, h) if max(w, h) > 128 else 4))    # 4x, less for the widest panels
+GAP, LABEL = 4, 120
 cols = max(len(v) for v in rows.values())
-W = LABEL + cols * (32 * S + GAP)
-H = len(rows) * (32 * S + GAP)
-sheet = Image.new('RGB', (W, H), (40, 40, 48))
+W = LABEL + cols * (w * S + GAP)
+H = len(rows) * (h * S + GAP)
+sheet = Image.new("RGB", (W, H), (40, 40, 48))
 draw = ImageDraw.Draw(sheet)
 for r, (name, frames) in enumerate(rows.items()):
-    y = r * (32 * S + GAP)
-    draw.text((6, y + 56), name, fill=(230, 230, 230))
+    y = r * (h * S + GAP)
+    draw.text((6, y + h * S // 2 - 6), name, fill=(230, 230, 230))
     for c, fr in enumerate(frames):
-        img = Image.frombytes('RGB', (32, 32), fr).resize((32 * S, 32 * S), Image.NEAREST)
-        sheet.paste(img, (LABEL + c * (32 * S + GAP), y))
-sheet.save(sys.argv[2])
-print(f'{len(rows)} scenes -> {sys.argv[2]} ({W}x{H})')
+        img = Image.frombytes("RGB", (w, h), fr).resize((w * S, h * S), Image.NEAREST)
+        sheet.paste(img, (LABEL + c * (w * S + GAP), y))
+sheet.save(dst)
+print(f"{len(rows)} scenes at {w}x{h} -> {dst} ({W}x{H})")

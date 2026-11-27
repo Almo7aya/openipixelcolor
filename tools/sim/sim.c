@@ -1,6 +1,9 @@
 /* PC simulator: runs firmware/src/app (modes, effects, clocks, gfx) unchanged and dumps frames.
  * Everything is driven through modes_handle_cmd() with the same packets the BLE tools send.
- * Output: frames.bin = repeated [32-byte label][32*32*3 RGB].  See make_sheet.py. */
+ * Built for one drawing size: 32 x 32 by default, another with -DBOARD_FAMILY=<n> (a JieLi board) or
+ * -DBOARD_W=<w> -DBOARD_H=<h>.
+ * Output: frames.bin = a 32-byte header "simfb <w> <h>", then repeated [32-byte label][w*h*3 RGB].
+ * See simfb.py, make_sheet.py, cmp_frames.py. The settings and animation tests are for 32 x 32. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +68,16 @@ int app_flash_write_sector(uint32_t a, const void *src, uint32_t n)
 static fb_t fb;
 static FILE *out;
 static uint32_t now = 1000;
+
+static FILE *fbopen(const char *name)       /* a frame file: the header says the drawing size (simfb.py) */
+{
+    FILE *f = fopen(name, "wb");
+    if (!f) return 0;
+    char head[32] = { 0 };
+    snprintf(head, sizeof head, "simfb %d %d", GFX_W, GFX_H);
+    fwrite(head, 1, 32, f);
+    return f;
+}
 
 /* ---- emulated external flash for anim.c: 4 MiB, NOR rules, a chip erase that takes 6 s; on or off ---- */
 static int xf_on, xf_bad;
@@ -242,7 +255,7 @@ static int settings_test(void)
     uint8_t px[5 * 32]; unsigned n = 0;
     for (int i = 0; i < 32; i++) { px[n++] = (uint8_t)i; px[n++] = (uint8_t)(i / 2); px[n++] = 200; px[n++] = (uint8_t)(i * 8); px[n++] = 30; }
     cmd(0xF105, px, n);
-    uint8_t before[32 * 32 * 3]; memcpy(before, modes_canvas(), sizeof before);
+    static uint8_t before[sizeof fb]; memcpy(before, modes_canvas(), sizeof before);
     int e1 = fl_erases;
     idle(5000);
     CHECK(fl_erases == e1, "picture not written within 5 s");
@@ -384,7 +397,7 @@ static int load_vec(const char *dir, const char *name, vec_t *v)
     v->rgb = slurp(dir, name, ".rgb", &n1);
     v->del = (uint16_t *)slurp(dir, name, ".del", &n2);
     v->frames = n2 / 2;
-    return v->opa && v->rgb && v->del && n1 == v->frames * 3072u;
+    return v->opa && v->rgb && v->del && n1 == v->frames * (uint32_t)sizeof fb;
 }
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
@@ -437,7 +450,7 @@ static int play_matches(const vec_t *v, const char *label)
         uint32_t in = t % total, acc = 0;
         unsigned k = 0;
         while (k + 1 < v->frames && acc + v->del[k] <= in) acc += v->del[k++];
-        if (memcmp(fb, v->rgb + k * 3072u, 3072) != 0) bad++;
+        if (memcmp(fb, v->rgb + k * sizeof fb, sizeof fb) != 0) bad++;
         if (out && label[0] && t < total && (t == 0 || in - acc < 25)) {   /* one picture per frame, first round */
             char name[32] = { 0 };
             snprintf(name, sizeof name, "%s %u", label, k);
@@ -451,11 +464,12 @@ static int play_matches(const vec_t *v, const char *label)
 static int anim_test(const char *dir)
 {
     vec_t A, B, C;
+    if (GFX_W != 32 || GFX_H != 32) { printf("the animation test vectors are 32 x 32\n"); return 2; }
     if (!load_vec(dir, "bounce", &A) || !load_vec(dir, "plasma", &B) || !load_vec(dir, "still", &C)) return 2;
     uint8_t st[11];
     uint32_t valid, used;
     quiet = 1;
-    out = fopen("anim_frames.bin", "wb");
+    out = fbopen("anim_frames.bin");
     for (unsigned i = 0; i < sizeof flash_mem; i++) flash_mem[i] = (uint8_t)(i * 7u + 3u);   /* unknown old content */
 
     printf("1. first boot on old flash content\n");
@@ -699,7 +713,7 @@ static void snap(FILE *f, const char *label)
 
 static int screens_out(void)
 {
-    FILE *f = fopen("screens.bin", "wb");
+    FILE *f = fbopen("screens.bin");
     if (!f) return 1;
     gfx_target(&fb);
     screens_logo();
@@ -715,21 +729,33 @@ static int screens_out(void)
     return 0;
 }
 
-/* ---- "sim previews": short loops of every effect and clock face -> previews.bin (make_previews.py) ---- */
+/* ---- "sim previews [prefix ...]": short loops of every effect and clock face -> previews.bin
+ * (make_previews.py). With prefixes, only the loops whose label starts with one ("effect 2", "clock 05"). */
+static char **want_list;
+static int want_n;
+
+static int wanted(const char *label)
+{
+    if (!want_n) return 1;
+    for (int i = 0; i < want_n; i++) if (strncmp(label, want_list[i], strlen(want_list[i])) == 0) return 1;
+    return 0;
+}
+
 static int previews_out(void)
 {
-    FILE *f = fopen("previews.bin", "wb");
+    FILE *f = fbopen("previews.bin");
     if (!f) return 1;
     quiet = 1;
     modes_init(now);
     uint8_t off[3] = { 0, 20, 0 };
     cmd(0xF104, off, 3);                                         /* autoplay off */
     for (unsigned e = 0; e < effect_count; e++) {
+        char label[32];
+        snprintf(label, sizeof label, "effect %02u", e);
+        if (!wanted(label)) continue;
         uint8_t m[2] = { MODE_EFFECT, (uint8_t)e };
         cmd(0xF101, m, 2);
         for (uint32_t t = 0; t < 1500; t += 25) { now += 25; modes_render(&fb, now); }   /* let it settle */
-        char label[32];
-        snprintf(label, sizeof label, "effect %02u", e);
         for (int k = 0; k < 36; k++) {
             for (int s = 0; s < 3; s++) { now += 25; modes_render(&fb, now); }
             snap(f, label);
@@ -742,13 +768,14 @@ static int previews_out(void)
     const uint32_t t0 = now + 2000;
     for (uint8_t st = 0; st < CLOCK_STYLES; st++)
         for (int v = 0; v < 4; v++) {
+            char label[32];
+            snprintf(label, sizeof label, "clock %02u%s", st, VARIANT[v]);
+            if (!wanted(label)) continue;
             now = t0 - 1000;
             modes_set_time(18, 42, 30, now);
             uint8_t c[7] = { st, !(v & 1), !(v & 2), 26, 11, 22, 7 };
             cmd(0x0106, c, 7);
             while (now < t0) { now += 25; modes_render(&fb, now); }
-            char label[32];
-            snprintf(label, sizeof label, "clock %02u%s", st, VARIANT[v]);
             for (int k = 0; k < 36; k++) {
                 for (int s = 0; s < 4; s++) { now += 25; modes_render(&fb, now); }
                 snap(f, label);
@@ -756,11 +783,13 @@ static int previews_out(void)
         }
     /* the welcome screen (a new panel's first start; the page offers it first among the effects): one loop,
        which is the name's scroll plus the Bluetooth flip (firmware/src/app/screens.c screens_welcome) */
-    uint8_t w[2] = { MODE_WELCOME, 0 };
-    cmd(0xF101, w, 2);
-    const uint32_t loop = (uint32_t)(gfx_text_width("open ipixel color") + 32) * 32u + 1400u;
-    now = (now / loop + 1) * loop;
-    for (uint32_t t = 0; t < loop; t += 64) { modes_render(&fb, now + t); snap(f, "welcome 00"); }   /* 2 px a frame */
+    if (wanted("welcome 00")) {
+        uint8_t w[2] = { MODE_WELCOME, 0 };
+        cmd(0xF101, w, 2);
+        const uint32_t loop = (uint32_t)(gfx_text_width("open ipixel color") + 32) * 32u + 1400u;
+        now = (now / loop + 1) * loop;
+        for (uint32_t t = 0; t < loop; t += 64) { modes_render(&fb, now + t); snap(f, "welcome 00"); }   /* 2 px a frame */
+    }
     fclose(f);
     printf("previews written\n");
     return 0;
@@ -769,10 +798,10 @@ static int previews_out(void)
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "screens") == 0) return screens_out();
-    if (argc > 1 && strcmp(argv[1], "previews") == 0) return previews_out();
+    if (argc > 1 && strcmp(argv[1], "previews") == 0) { want_list = argv + 2; want_n = argc - 2; return previews_out(); }
     if (argc > 1 && strcmp(argv[1], "settings") == 0) return settings_test();
     if (argc > 2 && strcmp(argv[1], "anim") == 0) return anim_test(argv[2]);
-    out = fopen("frames.bin", "wb");
+    out = fbopen("frames.bin");
     static const uint32_t S5[5] = { 1000, 2000, 3500, 5000, 6000 };
     static const uint32_t SPL[3] = { 300, 900, 1500 };
 

@@ -515,7 +515,7 @@ void fin_neon_frame(uint32_t now)
         for (int x = 0; x < EMBLEM_BIG_W; x++) {
             if (!EMB(x, y)) continue;
             int sx = EOX + x, sy = oy + y;
-            unsigned key = (uint8_t)(ang32[sy][sx] - 96);
+            unsigned key = (uint8_t)(ang_tab[sy][sx] - 96);
             if (emb_edge(x, y)) {
                 if (key < prog) {
                     rgb_t c = (prog < 256 && key + 8 > prog) ? RGB(255, 255, 255) : RGB(60, 210, 255);

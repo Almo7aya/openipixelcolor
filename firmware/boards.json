@@ -1,16 +1,22 @@
 {
-  "about": "One build per vendor firmware family (the major number the stock firmware reports). panel: what the build drives; models: the model bytes (0x8001 reply) its stock firmware reports; tested: tried on a real panel. JieLi boards (chip jieli) are built in firmware-jieli: board is their profile there, ids the CID/PID their advertisement must carry (other models share the family), key and pid what their update files are made with. Board details: src/app/board.h, docs/OTHER-PANELS.md.",
+  "about": "One build per vendor firmware family (the major number the stock firmware reports). chip: mvsilicon (built in firmware/) or jieli (built in firmware-jieli/); panel: what the build drives; models: the model bytes (0x8001 reply) its stock firmware reports; tested: tried on a real panel. JieLi boards: board is their profile in firmware-jieli/boards, ids the CID/PID their advertisement must carry (other models share the family), key and pid what their update files are made with. Board details: src/app/board.h, docs/OTHER-PANELS.md.",
   "boards": [
-    { "family": 3,  "panel": "32x32", "models": [129],      "tested": true },
-    { "family": 8,  "panel": "32x32", "models": [129],      "tested": false },
-    { "family": 13, "panel": "32x32", "models": [129],      "tested": false },
-    { "family": 2,  "panel": "64x64", "models": [0, 128],   "tested": false },
-    { "family": 4,  "panel": "64x64", "models": [0, 128],   "tested": false },
-    { "family": 5,  "panel": "64x64", "models": [128],      "tested": false },
-    { "family": 7,  "panel": "64x64", "models": [128],      "tested": false },
-    { "family": 10, "panel": "64x64", "models": [128],      "tested": false },
-    { "family": 16, "panel": "64x64", "models": [128],      "tested": false },
-    { "family": 23, "panel": "48x24", "models": [137],      "tested": false,
-      "chip": "jieli", "board": "tr2410r003", "ids": "0001/15", "key": 56162, "pid": "TR2410R003" }
+    { "family": 3,  "chip": "mvsilicon", "panel": "32x32",  "models": [129],    "tested": true },
+    { "family": 8,  "chip": "mvsilicon", "panel": "32x32",  "models": [129],    "tested": false },
+    { "family": 13, "chip": "mvsilicon", "panel": "32x32",  "models": [129],    "tested": false },
+    { "family": 2,  "chip": "mvsilicon", "panel": "64x64",  "models": [0, 128], "tested": false },
+    { "family": 4,  "chip": "mvsilicon", "panel": "64x64",  "models": [0, 128], "tested": false },
+    { "family": 5,  "chip": "mvsilicon", "panel": "64x64",  "models": [128],    "tested": false },
+    { "family": 7,  "chip": "mvsilicon", "panel": "64x64",  "models": [128],    "tested": false },
+    { "family": 10, "chip": "mvsilicon", "panel": "64x64",  "models": [128],    "tested": false },
+    { "family": 16, "chip": "mvsilicon", "panel": "64x64",  "models": [128],    "tested": false },
+    { "family": 17, "chip": "jieli",     "panel": "32x16",  "models": [130],    "tested": false,
+      "board": "tr2311r003", "ids": "0001/06", "key": 56162, "pid": "TR2311R003" },
+    { "family": 18, "chip": "jieli",     "panel": "96x16",  "models": [132],    "tested": false,
+      "board": "tr2311r002", "ids": "0001/07", "key": 56162, "pid": "TR2311R002" },
+    { "family": 23, "chip": "jieli",     "panel": "48x24",  "models": [137],    "tested": false,
+      "board": "tr2410r003", "ids": "0001/15", "key": 56162, "pid": "TR2410R003" },
+    { "family": 29, "chip": "jieli",     "panel": "192x32", "models": [143],    "tested": false,
+      "board": "tr2412r011", "ids": "0001/22", "key": 56162, "pid": "TR2412R011" }
   ]
 }

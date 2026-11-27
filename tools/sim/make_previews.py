@@ -3,8 +3,8 @@
     ./sim previews                                        # writes previews.bin
     python tools/sim/make_previews.py previews.bin webui/previews
 
-Each preview is a small 32 x 32 GIF (the page scales it up with crisp pixels) plus a still PNG of its first
-frame for people who turn animations off. Needs Pillow.
+Each preview is a small GIF at the drawing size the simulator was built for (the page scales it up with crisp
+pixels) plus a still PNG of its first frame for people who turn animations off. Needs Pillow.
 
 Clock faces come in four versions (24-hour on/off, date on/off: "clock 03", "clock 03 12h", "clock 03 nodate",
 "clock 03 12h nodate"). A version that looks the same as one already written (the face ignores that setting)
@@ -17,7 +17,9 @@ import sys
 
 from PIL import Image
 
-FRAME = 32 + 32 * 32 * 3
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import simfb  # noqa: E402
+
 DELAY = {"effect": 75, "clock": 100, "welcome": 64}     # ms a frame, as the simulator took them
 VARIANTS = ["", "-12h", "-nodate", "-12h-nodate"]
 
@@ -25,11 +27,7 @@ VARIANTS = ["", "-12h", "-nodate", "-12h-nodate"]
 def main():
     src, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    data = open(src, "rb").read()
-    groups = {}
-    for i in range(len(data) // FRAME):
-        rec = data[i * FRAME:(i + 1) * FRAME]
-        groups.setdefault(rec[:32].split(b"\0")[0].decode(), []).append(rec[32:])
+    w, h, groups = simfb.groups(src)
 
     for f in os.listdir(out):                         # versions no longer made (a face changed) go
         if f.startswith("clock-"):
@@ -47,7 +45,7 @@ def main():
             if key in written:
                 continue
         written[key] = name
-        imgs = [Image.frombytes("RGB", (32, 32), px) for px in frames]
+        imgs = [Image.frombytes("RGB", (w, h), px) for px in frames]
         pal = [im.convert("P", palette=Image.ADAPTIVE, colors=255) for im in imgs]
         pal[0].save(os.path.join(out, name + ".gif"), save_all=True, append_images=pal[1:], duration=DELAY[kind],
                     loop=0, optimize=True, disposal=1)

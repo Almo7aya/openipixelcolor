@@ -13,15 +13,15 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-FRAME = 32 + 32 * 32 * 3
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import simfb  # noqa: E402
 
 
 def read_frames(path):
-    data = open(path, "rb").read()
-    out = {}
-    for i in range(len(data) // FRAME):
-        rec = data[i * FRAME:(i + 1) * FRAME]
-        out.setdefault(rec[:32].split(b"\0")[0].decode(), []).append(rec[32:])
+    """{label: [32 x 32 RGB bytes, ...]} from a file the simulator wrote at 32 x 32 (the README's size)"""
+    w, h, out = simfb.groups(path)
+    if (w, h) != (32, 32):
+        sys.exit(f"{path} is {w} x {h}: build the simulator at 32 x 32 for these pictures")
     return out
 
 

@@ -24,7 +24,7 @@ DISCLAIMER = ("Only the boards marked tested have been tried on a real panel. In
 
 
 def jieli(b):
-    return b.get("chip", "mvsilicon") == "jieli"
+    return b["chip"] == "jieli"
 
 
 def name(version, b, ext=None):
