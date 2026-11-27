@@ -55,7 +55,7 @@
 
 enum { R_OK = 0, R_MORE, R_DONE, R_ARG, R_BUSY, R_NOUP, R_OFFSET, R_LENGTH, R_HEADER, R_FLASH, R_VERIFY };
 
-static struct { uint8_t ext, n, prep; uint32_t prep_t0, poll; } st;   /* prep: erasing the external flash */
+static struct { uint8_t ext, n, prep; uint32_t prep_t0, poll; } st;   /* prep: erasing the external flash (2: timed) */
 static uint32_t dlen[ANIM_SLOTS_MAX];   /* length of the file starting in each slot, 0 = none */
 static uint8_t  ready;
 
@@ -222,7 +222,7 @@ void anim_init(void)
         else if (rd32(m) != XMAGIC || rd32(m + 4) != XLAYOUT) {        /* not ours yet: erase it all, then move in */
             if (app_xflash_erase_all() != 0) use_internal();
             else if (app_xflash_busy() == 0) { prep_done(); return; }  /* done at once (PC simulator, web preview) */
-            else { st.prep = 1; st.prep_t0 = 0; return; }           /* the chip: anim_tick() waits for it */
+            else { st.prep = 1; return; }                           /* the chip: anim_tick() waits for it */
         }
     }
     scan();
@@ -273,7 +273,7 @@ void anim_tick(uint32_t now)
     if (up.active && (int32_t)(now - up.deadline) >= 0) up.active = 0;
     if (!st.prep || now - st.poll < 100u) return;
     st.poll = now;
-    if (!st.prep_t0) st.prep_t0 = now | 1u;
+    if (st.prep == 1) { st.prep = 2; st.prep_t0 = now; }          /* the first poll: the erase's start */
     int b = app_xflash_busy();
     if (b == 1 && now - st.prep_t0 < ERASE_LIMIT_MS) return;
     if (b != 0) { use_internal(); scan(); ready = 1; return; }      /* no answer, or never done: internal store */
