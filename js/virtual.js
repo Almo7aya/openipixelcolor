@@ -3,17 +3,43 @@
 // each status poll (every 4 s) puts it back in step if the panel changed by itself (its button, shuffle,
 // another phone). Effects, clocks, text, pictures and animations sent from this browser come out the same
 // as on the panel; random effects (stars, fireworks) differ in the details.
-import { on, store } from "./core.js?v=8f6fef3";
-import { CMD, MODE, packet, u32, rd32 } from "./protocol.js?v=8f6fef3";
-import { panel, onPacket } from "./ble.js?v=8f6fef3";
-import { pix, drawMirror, claimMirror, mirrorOwner, mirrorNote, mirrorTag } from "./mirror.js?v=8f6fef3";
-import { getAnim } from "./idb.js?v=8f6fef3";
-import { is32, sizeText } from "./size.js?v=8f6fef3";
-import OPA from "./create/anim-codec.js?v=8f6fef3";
+// The panel code is built once per drawing size (panel.wasm for 32 x 32, panel-<w>x<h>.wasm for the JieLi
+// panels, which draw at their own size); the page loads the one for the connected panel.
+import { on, store } from "./core.js?v=658619a";
+import { CMD, MODE, packet, u32, rd32 } from "./protocol.js?v=658619a";
+import { panel, onPacket } from "./ble.js?v=658619a";
+import { pix, drawMirror, claimMirror, mirrorOwner, mirrorNote, mirrorTag } from "./mirror.js?v=658619a";
+import { getAnim } from "./idb.js?v=658619a";
+import { size, npx, sizeText } from "./size.js?v=658619a";
+import OPA from "./create/anim-codec.js?v=658619a";
 
-let vp = null, synced = false, nowCaption = "", missing = null;
+/* the drawing sizes tools/wasm/build.py builds the panel code for */
+const WASM = { "32x32": "panel.wasm", "32x16": "panel-32x16.wasm", "96x16": "panel-96x16.wasm",
+               "48x24": "panel-48x24.wasm", "64x32": "panel-64x32.wasm", "192x32": "panel-192x32.wasm" };
+const sizeKey = () => `${size.w}x${size.h}`;
+export const previewable = () => sizeKey() in WASM;
+
+let vp = null, vpKey = "", synced = false, nowCaption = "", missing = null;
 const now = () => Math.floor(performance.now()) >>> 0;
 const mem = () => new Uint8Array(vp.memory.buffer);
+const modules = new Map();                               // size -> compiled module
+async function moduleFor(key) {
+  if (!modules.has(key)) modules.set(key, fetch(WASM[key]).then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)));
+  return modules.get(key);
+}
+/* the panel code for the current size, started as after switching on (nothing for a size without a build) */
+async function loadVp() {
+  const key = sizeKey();
+  if (key === vpKey) return;
+  vpKey = key; vp = null; synced = false; welcome = false;
+  if (!(key in WASM)) return;
+  try {
+    const inst = await WebAssembly.instantiate(await moduleFor(key), {});
+    if (vpKey !== key) return;                         // the size changed again meanwhile
+    vp = inst.exports;
+    vp.vp_init(now());
+  } catch (e) { vp = null; }                             // no preview of the panel; everything else works
+}
 
 /* ---- talking to the virtual panel ---- */
 function feed(bytes) {
@@ -46,14 +72,15 @@ function remember(bytes) {
     if (bytes[4] === 0) lastText = [];
     lastText.push([...bytes]);
     if (bytes[4] === bytes[5] - 1) store.set("live.text", lastText);
-  } else if (c === CMD.PICTURE && bytes.length === 4 + 3072) {
+  } else if (c === CMD.PICTURE && bytes.length === 4 + npx() * 3) {
     lastCanvas = bytes.slice(4); keepCanvas();
   } else if (c === CMD.PIXELS) {
-    lastCanvas ||= new Uint8Array(3072);
-    for (let i = 4; i + 5 <= bytes.length; i += 5) if (bytes[i] < 32 && bytes[i + 1] < 32) lastCanvas.set(bytes.subarray(i + 2, i + 5), (bytes[i + 1] * 32 + bytes[i]) * 3);
+    if (!lastCanvas || lastCanvas.length !== npx() * 3) lastCanvas = new Uint8Array(npx() * 3);
+    for (let i = 4; i + 5 <= bytes.length; i += 5)
+      if (bytes[i] < size.w && bytes[i + 1] < size.h) lastCanvas.set(bytes.subarray(i + 2, i + 5), (bytes[i + 1] * size.w + bytes[i]) * 3);
     keepCanvas();
   } else if (c === CMD.CANVAS && bytes[4]) {
-    lastCanvas = new Uint8Array(3072); keepCanvas();
+    lastCanvas = new Uint8Array(npx() * 3); keepCanvas();
   }
 }
 
@@ -107,7 +134,7 @@ function sync(r) {
     if (v[5] !== mode) { if (lastText.length) lastText.forEach((p) => feed(Uint8Array.from(p))); else cmd(CMD.MODE, [mode, 0]); }
     break;
   case MODE.CANVAS:
-    if (v[5] !== mode) { if (lastCanvas) cmd(CMD.PICTURE, [...lastCanvas]); else cmd(CMD.CANVAS, [1]); }
+    if (v[5] !== mode) { if (lastCanvas && lastCanvas.length === npx() * 3) cmd(CMD.PICTURE, [...lastCanvas]); else cmd(CMD.CANVAS, [1]); }
     break;
   default:
     if (v[5] !== mode) cmd(CMD.MODE, [mode, arg]);
@@ -123,7 +150,7 @@ function caption() {
   if (!live) return;
   mirrorTag(panel.chWrite ? "live" : "idle");
   if (!panel.chWrite) mirrorNote(panel.state === "connecting" ? "Connecting…" : "The welcome screen a new panel shows.");
-  else if (!is32()) mirrorNote(`A ${sizeText()} panel. The live preview is there for 32 × 32 panels for now.`);
+  else if (!previewable()) mirrorNote(`A ${sizeText()} panel. There is no live preview for this size yet.`);
   else if (!panel.custom) mirrorNote("The preview needs openipixelcolor on the panel.");
   else if (panel.rescue) mirrorNote("The panel is in rescue mode.");
   else mirrorNote(nowCaption + (missing != null ? " (made on another device: its first frame)" : ""));
@@ -134,16 +161,18 @@ function frame(t) {
   if (t - last < 33) return;
   last = t;
   /* nothing connected: the first-start screen, as a new panel shows it (the firmware's own welcome) */
-  const idle = vp && !panel.chWrite && panel.state !== "connecting" && is32();
+  const ready = vp && vpKey === sizeKey() && pix.length === npx() * 3;   /* the build for this size, loaded */
+  const idle = ready && !panel.chWrite && panel.state !== "connecting";
   if (idle && !welcome) { vp.vp_init(now()); cmd(CMD.MODE, [MODE.WELCOME, 0]); welcome = true; }
   if (!idle) welcome = false;
-  const on = idle || (vp && panel.chWrite && panel.custom && !panel.rescue && synced && is32());   /* panel.wasm is the 32 x 32 build */
+  const on = idle || (ready && panel.chWrite && panel.custom && !panel.rescue && synced);
   if (!on) { if (still !== "dark") { pix.fill(0); drawMirror(); still = "dark"; } return; }
   still = null;
-  if (missing != null && thumbs.get(missing)) { pix.set(thumbs.get(missing)); drawMirror(); return; }
-  const f = vp.vp_render(now()), src = new Uint8Array(vp.memory.buffer, f, 3072);
+  const thumb = missing != null && thumbs.get(missing);
+  if (thumb && thumb.length === pix.length) { pix.set(thumb); drawMirror(); return; }
+  const n = npx() * 3, f = vp.vp_render(now()), src = new Uint8Array(vp.memory.buffer, f, n);
   const k = 0.3 + 0.7 * Math.min(100, vp.vp_bright()) / 100;     // dimmer when the panel is dimmer
-  for (let i = 0; i < 3072; i++) pix[i] = src[i] * k;
+  for (let i = 0; i < n; i++) pix[i] = src[i] * k;
   drawMirror();
 }
 function stopLive() { live = false; cancelAnimationFrame(raf); }
@@ -156,16 +185,11 @@ export function showLive() {
 }
 
 export async function initVirtual() {
-  try {
-    const src = await fetch("panel.wasm?v=8f6fef3");
-    const { instance } = await WebAssembly.instantiate(await src.arrayBuffer(), {});
-    vp = instance.exports;
-    vp.vp_init(now());
-  } catch (e) { vp = null; }                             // no preview of the panel; everything else works
+  await loadVp();
   onPacket((bytes) => { remember(bytes); feed(bytes); });
   on("connecting", () => { synced = false; missing = null; welcome = false; if (vp) vp.vp_init(now()); caption(); });
   on("state", caption);
-  on("size", () => { still = null; caption(); });
+  on("size", async () => { still = null; await loadVp(); if (panel.status) sync(panel.status); caption(); });
   on("status", (r) => { sync(r); caption(); });
   on("now", (text) => { nowCaption = text; caption(); });
   on("library", async (items) => {
@@ -183,10 +207,39 @@ async function rgbOfImage(url) {
   img.src = url;
   await img.decode();
   const c = document.createElement("canvas");
-  c.width = c.height = 32;
+  c.width = size.w; c.height = size.h;
   const x = c.getContext("2d", { willReadFrequently: true });
-  x.drawImage(img, 0, 0, 32, 32);
-  const d = x.getImageData(0, 0, 32, 32).data, o = new Uint8Array(3072);
-  for (let i = 0; i < 1024; i++) { o[i * 3] = d[i * 4]; o[i * 3 + 1] = d[i * 4 + 1]; o[i * 3 + 2] = d[i * 4 + 2]; }
+  x.drawImage(img, 0, 0, size.w, size.h);
+  const d = x.getImageData(0, 0, size.w, size.h).data, o = new Uint8Array(npx() * 3);
+  for (let i = 0; i < npx(); i++) { o[i * 3] = d[i * 4]; o[i * 3 + 1] = d[i * 4 + 1]; o[i * 3 + 2] = d[i * 4 + 2]; }
   return o;
 }
+
+/* ---- the text playlist on panels other than 32 x 32 (views/textpreview.js draws the 32 x 32 one itself) ----
+   A second copy of this size's panel code gets the messages as the panel will and draws them. */
+let tp = null, tpRaf = 0, tpLast = 0;
+export async function textPreview(packets) {
+  stopTextPreviewWasm();
+  const key = sizeKey();
+  if (!(key in WASM)) return false;
+  try {
+    const t = (await WebAssembly.instantiate(await moduleFor(key), {})).exports;
+    t.vp_init(now());
+    for (const p of packets) {
+      new Uint8Array(t.memory.buffer).set(p, t.vp_in());
+      t.vp_cmd(p.length, now());
+    }
+    tp = t;
+  } catch (e) { return false; }
+  const step = (ts) => {
+    if (!tp || sizeKey() !== key || pix.length !== npx() * 3) return;
+    tpRaf = requestAnimationFrame(step);
+    if (ts - tpLast < 24) return;
+    tpLast = ts;
+    pix.set(new Uint8Array(tp.memory.buffer, tp.vp_render(now()), npx() * 3));
+    drawMirror();
+  };
+  tpRaf = requestAnimationFrame(step);
+  return true;
+}
+export function stopTextPreviewWasm() { tp = null; cancelAnimationFrame(tpRaf); }

@@ -1,8 +1,11 @@
 // Live preview of the text playlist on the panel preview: the firmware's timeline and effects
 // (firmware/src/app/textfx.c) ported line by line, so what it shows is what the panel shows.
-import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=8f6fef3";
-import { glyph, glyphSpan } from "../led.js?v=8f6fef3";
-import { is32, sizeText } from "../size.js?v=8f6fef3";
+// Other panel sizes: the panel's own code (virtual.js, panel-<w>x<h>.wasm) plays the messages.
+import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=658619a";
+import { glyph, glyphSpan } from "../led.js?v=658619a";
+import { is32, sizeText } from "../size.js?v=658619a";
+import { CMD, packet } from "../protocol.js?v=658619a";
+import { textPreview, stopTextPreviewWasm } from "../virtual.js?v=658619a";
 
 const p2 = (n) => String(n).padStart(2, "0");
 export function expandTokens(t) {
@@ -278,13 +281,19 @@ export function startTextPreview(list, first) {
   claimMirror("text", stopTextPreview);
   PV.list = list;
   if (!list.length) { stopTextPreview(); pix.fill(0); drawMirror(); return; }
-  if (!is32()) {                                      /* this is the firmware's text engine for 32 x 32 */
-    stopTextPreview(); pix.fill(0); drawMirror();
-    mirrorNote(`Text effects are drawn for 32 × 32 panels for now; this one is ${sizeText()}.`);
+  if (!is32()) {                                      /* the port below is the 32 x 32 engine */
+    stopTextPreview();
+    const order = [...list.slice(first), ...list.slice(0, first)];   /* the open message plays first */
+    const packets = order.map((c, i) => packet(CMD.TEXT, [i, order.length, c.kind, ...c.style,
+      ...(c.kind === 1 ? [c.scale, ...c.text] : [c.strip.h, c.strip.w & 255, c.strip.w >> 8, ...c.strip.bits])]));
+    textPreview(packets).then((ok) => {
+      if (!ok) { pix.fill(0); drawMirror(); }
+      mirrorNote(ok ? "Text preview, as it plays on the panel." : `There is no text preview for ${sizeText()} panels yet.`);
+    });
     return;
   }
   pvStartMsg(Math.min(first, list.length - 1), performance.now(), true);
   mirrorNote("Text preview, as it plays on the panel." + (list.some((c) => c.style[13] >= 2) ? " Background animations show on the panel only." : ""));
   if (!PV.running) { PV.running = true; PV.raf = requestAnimationFrame(pvTick); }
 }
-export function stopTextPreview() { PV.running = false; cancelAnimationFrame(PV.raf); }
+export function stopTextPreview() { PV.running = false; cancelAnimationFrame(PV.raf); stopTextPreviewWasm(); }

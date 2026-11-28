@@ -2,13 +2,13 @@
 // the panel's own flash, 127 on the extra memory chip with openipixelcolor 104 and later), each animation
 // with a moving preview, playing and deleting; then the memory, area by area (fixed by the firmware:
 // firmware/src/drv/iflash.c, app/anim.h, app/settings.c).
-import { $, el, on, kb, holdToConfirm } from "../core.js?v=8f6fef3";
-import { CMD } from "../protocol.js?v=8f6fef3";
-import { panel, send, act } from "../ble.js?v=8f6fef3";
-import { libraryState, libraryPreparing, refreshLibrary, deleteAnimation, ready } from "../library.js?v=8f6fef3";
-import { previewInto } from "../animpreview.js?v=8f6fef3";
-import { READBACK_LEVEL } from "../readback.js?v=8f6fef3";
-import { latest } from "../firmware.js?v=8f6fef3";
+import { $, el, on, kb, holdToConfirm } from "../core.js?v=658619a";
+import { CMD } from "../protocol.js?v=658619a";
+import { panel, send, act } from "../ble.js?v=658619a";
+import { libraryState, libraryPreparing, refreshLibrary, deleteAnimation, ready } from "../library.js?v=658619a";
+import { previewInto } from "../animpreview.js?v=658619a";
+import { READBACK_LEVEL } from "../readback.js?v=658619a";
+import { latest, connectedBoard } from "../firmware.js?v=658619a";
 
 const K = 1024;
 /* the panel's own flash, in address order; `used` is filled in where it is known */
@@ -28,6 +28,23 @@ const xareas = (animBytes) => [
   { id: "rec",  name: "Marker",     size: 4 * K, note: "Says the chip holds openipixelcolor's animations" },
   { id: "free", name: "Not used",   size: 24 * K, note: "" },
   { id: "anim", name: "Animations", size: animBytes, note: "What you save from Create" },
+];
+
+/* JieLi boards (firmware-jieli): 1 MB in the chip, laid out by JieLi's system as the vendor firmware has it
+   (boards/<model>/board.json); settings, picture and text go to the extra chip, below the animations */
+const JL_AREAS = [
+  { id: "boot",  name: "Bootloader",       size: 0x2200,            note: "From the factory, never changed" },
+  { id: "fw",    name: "Firmware, bank 1", size: 0x7f800 - 0x2200,  note: "One bank holds the running firmware" },
+  { id: "ota",   name: "Firmware, bank 2", size: 0xfcf00 - 0x7f800, note: "The other one takes the next update" },
+  { id: "saved", name: "System settings",  size: 0x2000,            note: "JieLi's system keeps its settings here" },
+  { id: "rec",   name: "Bluetooth data",   size: 0x1100,            note: "The panel's Bluetooth address and keys" },
+];
+const jlXareas = (animBytes) => [
+  { id: "free",  name: "Kept empty",  size: 4 * K,  note: "Where the original firmware lists its pictures: empty, so it has none" },
+  { id: "rec",   name: "Marker",      size: 4 * K,  note: "Says the chip holds openipixelcolor's animations" },
+  { id: "saved", name: "Settings, picture and text", size: 12 * K, note: "Kept when the panel is switched off" },
+  { id: "free",  name: "Not used",    size: 12 * K, note: "" },
+  { id: "anim",  name: "Animations",  size: animBytes, note: "What you save from Create" },
 ];
 
 /* ---- the animation space ---- */
@@ -138,8 +155,18 @@ function renderBar(bar, legend, areas, known, label, st) {
 }
 function renderMemory() {
   const st = libraryState(), ext = !!(st && st.ext && ready());
+  if (ext) $("#stXTitle").textContent = `The extra memory chip: ${Math.round((st.slots * st.slotKb * K + 32 * K) / (K * K))} MB`;
   const animUsed = st && ready() ? st.items.reduce((a, it) => a + Math.ceil(it.size / (st.slotKb * K)) * st.slotKb * K, 0) : null;
-  const fw = latest && panel.custom && panel.version === latest.version ? latest.size : null;
+  const b = connectedBoard();
+  if (b && b.chip === "jieli") {
+    $("#stMemTitle").textContent = "The panel's own memory: 1 MB";
+    renderBar($("#stMem"), $("#stMemList"), JL_AREAS, {}, "The panel's 1 MB of flash", st);
+    $("#stXBox").hidden = !ext;
+    if (ext) renderBar($("#stXMem"), $("#stXMemList"), jlXareas(st.slots * st.slotKb * K), { anim: animUsed }, "The extra memory chip", st);
+    return;
+  }
+  /* the size of this board's file in the release (latest.size is the 32 x 32 one's; releases before 108 list no boards) */
+  const fw = latest && b && panel.custom && panel.version === latest.version ? b.size || (b.family === 3 ? latest.size : null) : null;
   $("#stMemTitle").textContent = ext ? "The panel's own memory: 2 MB" : "The whole memory: 2 MB";
   renderBar($("#stMem"), $("#stMemList"), ext ? AREAS.map((a) => (a.id === "anim" ? MOVED : a)) : AREAS,
     { anim: ext ? null : animUsed, fw }, "The panel's 2 MB of flash", st);

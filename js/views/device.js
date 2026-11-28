@@ -1,15 +1,21 @@
 // The Device destination (the firmware install itself is firmware.js): rotation, panel details, and the
 // factory reset, which needs the button held down for a moment.
-import { $, $$, on, holdToConfirm } from "../core.js?v=8f6fef3";
-import { CMD } from "../protocol.js?v=8f6fef3";
-import { panel, send, act, healthOf } from "../ble.js?v=8f6fef3";
-import { toast, toastError } from "../toast.js?v=8f6fef3";
-import { size, sizeText } from "../size.js?v=8f6fef3";
+import { $, $$, on, holdToConfirm } from "../core.js?v=658619a";
+import { CMD } from "../protocol.js?v=658619a";
+import { panel, send, act, healthOf } from "../ble.js?v=658619a";
+import { toast, toastError } from "../toast.js?v=658619a";
+import { size, sizeText } from "../size.js?v=658619a";
+import { connectedBoard } from "../firmware.js?v=658619a";
 
 function details() {
   const on = !!panel.chWrite;
   $("#dvFw").textContent = on ? panel.versionFull : "–";
-  $("#dvSize").textContent = on ? `${sizeText()}${size.known ? "" : " (model not recognised: assumed)"}${panel.type != null ? `, type 0x${panel.type.toString(16).padStart(2, "0")}` : ""}` : "–";
+  /* a 64 x 64 panel on openipixelcolor draws at 32 x 32, shown at twice the size */
+  const drawn = panel.custom && (panel.panelW !== size.w || panel.panelH !== size.h);
+  const matrix = drawn ? `${panel.panelW} × ${panel.panelH}, drawn at ${sizeText()}`
+    : `${sizeText()}${size.known ? "" : " (model not recognised: assumed)"}`;
+  $("#dvSize").textContent = on ? `${matrix}${panel.type != null ? `, type 0x${panel.type.toString(16).padStart(2, "0")}` : ""}` +
+    `${connectedBoard() ? `, ${connectedBoard().chip === "jieli" ? "JieLi" : "MVSilicon"} chip` : ""}` : "–";
   $("#dvBt").textContent = on ? panel.btVersion : "–";
   $("#dvState").textContent = on ? healthOf() : "–";
   if (!on) $("#dvSaved").textContent = "–";

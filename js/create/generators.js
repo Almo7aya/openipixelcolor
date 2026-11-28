@@ -1,5 +1,5 @@
 // Generated animations: an emoji or a few letters with a motion, or a formula for the colour of every LED.
-import { rgbOf } from "./import.js?v=8f6fef3";
+import { rgbOf } from "./import.js?v=658619a";
 
 /* x, y: the LED (from 0), w, h: the panel's size, cx, cy: its middle, t: seconds, i: the LED's number */
 export const FORMULAS = [

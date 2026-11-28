@@ -88,7 +88,7 @@ progress { width: 100%; height: 8px; accent-color: var(--ink); }
 
 /* ---- preview tiles: a picture of the panel as LEDs ---- */
 /* a tile is the panel's picture and a name: no box around it; the one playing gets a ring and a green dot */
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 20px 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 120px), 1fr)); gap: 20px 16px; }
 .tile {
   position: relative; display: grid; gap: 9px; padding: 0; text-align: left; align-content: start;
   border: 0; background: none; color: inherit; cursor: pointer;
@@ -131,14 +131,16 @@ progress { width: 100%; height: 8px; accent-color: var(--ink); }
 .shelf-opts .slider { width: 230px; }
 @media (max-width: 860px) { .shelf { scroll-margin-top: 140px; } }
 @media (max-width: 640px) { .tab { font-size: 18px; } .tabs { gap: 20px; } }
+/* --pw x --ph: the panel's LEDs (play.js sets them for panels with previews at their size) */
 .screen {
-  position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden;
-  background: radial-gradient(circle, #1b1e23 42%, transparent 46%) 0 0 / 3.125% 3.125%, #07080a;
+  --dot: calc(100% / var(--pw, 32)) calc(100% / var(--ph, 32));
+  position: relative; aspect-ratio: var(--pw, 32) / var(--ph, 32); border-radius: 8px; overflow: hidden;
+  background: radial-gradient(circle, #1b1e23 42%, transparent 46%) 0 0 / var(--dot), #07080a;
 }
 .screen img, .screen canvas {
   position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated;
-  -webkit-mask: radial-gradient(circle, #000 40%, transparent 47%) 0 0 / 3.125% 3.125%;
-          mask: radial-gradient(circle, #000 40%, transparent 47%) 0 0 / 3.125% 3.125%;
+  -webkit-mask: radial-gradient(circle, #000 40%, transparent 47%) 0 0 / var(--dot);
+          mask: radial-gradient(circle, #000 40%, transparent 47%) 0 0 / var(--dot);
 }
 .screen .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 12.5px; }
 .tile .del {
@@ -249,6 +251,8 @@ html:has(dialog.dlg[open]) { scrollbar-gutter: stable; }
 .dlg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .dlg-grid .btn { min-width: 0; }
 .dlg-switch { display: flex; margin-bottom: 12px; font-size: 14.5px; }
+.dlg-check { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; text-align: left; font-size: 14.5px; cursor: pointer; }
+.dlg-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--warn); cursor: pointer; }
 .dlg-section .dlg-note { margin-top: 10px; text-align: left; }
 .dlg-section .dlg-note:empty { display: none; }
 @media (max-width: 420px) {

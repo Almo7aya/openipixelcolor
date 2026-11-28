@@ -1,24 +1,39 @@
 // Web Bluetooth link to the panel: connect, send packets, match replies, poll the status, reconnect after a
 // restart. Other modules read `panel` and listen for: connected, disconnected, state, status, saved.
-import { emit, sleep } from "./core.js?v=8f6fef3";
-import { CMD, packet, fwVersionOf, healthText, savedText } from "./protocol.js?v=8f6fef3";
-import { toastError } from "./toast.js?v=8f6fef3";
-import { setSize, typeSize } from "./size.js?v=8f6fef3";
-import { logPacket, logReply } from "./log.js?v=8f6fef3";
+import { emit, sleep, store } from "./core.js?v=658619a";
+import { CMD, packet, fwVersionOf, healthText, savedText } from "./protocol.js?v=658619a";
+import { toastError } from "./toast.js?v=658619a";
+import { setSize, typeSize } from "./size.js?v=658619a";
+import { logPacket, logReply } from "./log.js?v=658619a";
 
 const SVC = 0x00fa, WR = 0xfa02, NT = 0xfa03;
+const JL_SVC = 0xae00;                  /* JieLi's update service (jlota.js): asked for when the panel is picked */
 export const supported = !!navigator.bluetooth;
 
 export const panel = {
   device: null, chWrite: null, name: "",
   state: "idle",                     // idle | connecting | connected | lost
   custom: false, level: 0, version: "", versionFull: "", btVersion: "", rescue: false, health: null,
+  type: null, family: null, panelW: 32, panelH: 32,   // model byte, firmware family, the panel's own size
+  ids: null,                         // "cid/pid" from the advertisement, once checked (checkAdvertisedIds)
   busy: false,                       // a firmware step runs: other sends are refused
   holdDevice: false,                 // a firmware install keeps the device to reconnect after the restart
   status: null,                      // last 0xF106 reply
 };
 let waiter = null, chain = Promise.resolve(), pollTimer = 0;
 const taps = [];
+
+/* The debug menu's pretend panel (debug.js): the page behaves as if that panel were connected. Requests get a
+   reply made up from the preset or are refused, and nothing goes to Bluetooth. fake: { device, reply(bytes) ->
+   reply or null, checkIds(ids) -> true or false }. Ends with the connection. */
+export const PRETEND_REFUSED = "A pretend panel: nothing was sent.";
+let pretend = null;
+export const pretending = () => !!pretend;
+export async function pretendConnect(fake) {
+  if (panel.device) disconnect();
+  pretend = fake;
+  await connectTo(async () => fake.device, true);
+}
 /* fn(packet) for every packet the panel accepted for writing (the panel preview replays them) */
 export const onPacket = (fn) => taps.push(fn);
 const setState = (s) => { panel.state = s; emit("state", s); };
@@ -26,13 +41,18 @@ const setState = (s) => { panel.state = s; emit("state", s); };
 /* Every reply repeats the command it answers (bytes 2-3). The module delivers 16-byte replies twice, so a
    reply only counts for the request with the same command (and match(), when given); strays are ignored.
    A request finishes when its write has completed AND its reply has arrived. */
+const listeners = new Set();
+/* fn(bytes) for every notification, for an update the panel drives (pullota.js); returns the way to stop */
+export const onNotification = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 function onNotify(ev) {
   const dv = ev.target.value;
   const v = new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength));
   logReply(v);
+  for (const fn of listeners) try { fn(v); } catch (e) { /* a listener must never break the link */ }
   if (waiter && v.length >= 4 && (v[2] | (v[3] << 8)) === waiter.cmd && (!waiter.match || waiter.match(v))) waiter.take(v);
 }
 export function rawSend(bytes, timeout, match) {
+  if (pretend) { const r = pretend.reply(bytes); return r ? Promise.resolve(r) : Promise.reject(new Error(PRETEND_REFUSED)); }
   return new Promise(async (resolve, reject) => {
     if (!panel.chWrite) { reject(new Error("Connect the panel first.")); return; }
     let reply = null, written = false, done = false;
@@ -50,6 +70,14 @@ export function rawSend(bytes, timeout, match) {
       if (reply) end(resolve, reply);
     } catch (e) { end(reject, e); }
   });
+}
+/* one write that gets no reply of its own (JieLi panels: "get ready to update", before jlota.js takes over;
+   the pieces of a file the panel pulls, pullota.js: quiet, not in the activity log) */
+export async function writePanel(bytes, quiet = false) {
+  if (pretend) throw new Error(PRETEND_REFUSED);
+  if (!panel.chWrite) throw new Error("Connect the panel first.");
+  await panel.chWrite.writeValueWithResponse(bytes);
+  if (!quiet) logPacket(bytes);
 }
 /* queued: one request at a time */
 export function send(cmd, payload = [], timeout = 4000, match) {
@@ -72,6 +100,7 @@ export const needsFirmware = (level) => panel.custom && panel.level >= level;
 export function releaseDevice() {
   const d = panel.device;
   panel.device = null;
+  pretend = null;
   if (!d) return;
   d.removeEventListener("gattserverdisconnected", onDisconnected);
   try { d.gatt.disconnect(); } catch (e) { /* already gone */ }
@@ -94,6 +123,7 @@ window.addEventListener("pagehide", releaseDevice);
    A second try a moment later usually works. While this runs, a disconnect doesn't forget the panel. */
 let linking = false;
 async function openLink() {
+  if (pretend) return { wr: {}, nt: new EventTarget() };   /* rawSend answers for it */
   for (let i = 0; ; i++) {
     try {
       const server = await panel.device.gatt.connect();
@@ -128,14 +158,18 @@ export async function attach() {
     panel.health = await rawSend(packet(CMD.DIAG), 4000).catch(() => null);
     panel.rescue = !!(panel.health && panel.health[5] !== 0);
   }
-  /* the matrix size: the model's type byte in the time reply; openipixelcolor 101+ says it exactly */
+  /* the matrix size: the model's type byte in the time reply; openipixelcolor 101+ says it exactly.
+     The firmware family (which build fits): the stock firmware's major version; openipixelcolor 108+ reports
+     it in 0xF113 with the panel's own size (a 64 x 64 panel draws at 32 x 32); before that it was always 3. */
   const type = tr.length > 4 ? tr[4] : null, known = typeSize(type);
   let w = known ? known[0] : 32, h = known ? known[1] : 32, sure = !!known;
+  let family = ver.custom ? 3 : v[4], pw = w, ph = h;
   if (ver.custom && ver.level >= 101) {
     const p = await rawSend(packet(CMD.PANEL_INFO), 4000).catch(() => null);
-    if (p && p[4] === 1 && p.length >= 9) { w = p[5] | (p[6] << 8); h = p[7] | (p[8] << 8); sure = true; }
+    if (p && p[4] === 1 && p.length >= 9) { w = p[5] | (p[6] << 8); h = p[7] | (p[8] << 8); pw = w; ph = h; sure = true; }
+    if (p && p[4] === 1 && p.length >= 16) { family = p[11]; pw = p[12] | (p[13] << 8); ph = p[14] | (p[15] << 8); }
   }
-  panel.type = type;
+  Object.assign(panel, { type, family, panelW: pw, panelH: ph });
   setSize(w, h, type, sure);
   setState("connected");
   clearInterval(pollTimer);
@@ -146,9 +180,39 @@ export async function attach() {
 export async function connect() {
   if (!supported) return;
   if (panel.device) { disconnect(); return; }
+  await connectTo(() => navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "LED_BLE" }, { services: [SVC] }], optionalServices: [SVC, JL_SVC] }));
+}
+
+/* Some boards are told apart only by two IDs in their Bluetooth advertisement: manufacturer data of company
+   0x5254 ("TR"), 00 72 <cid hi> <cid lo> <pid> ... (cid as two decimal numbers, "0001" = 0 1). A page can't read
+   the advertisement after connecting (watchAdvertisements is behind a browser flag), and a connected panel
+   doesn't advertise. So: let the panel go, then open the device list filtered to those IDs. If the panel shows
+   up and is picked, it has them, and it's connected again. Call it from a click. Resolves to true or false. */
+export async function checkAdvertisedIds(cid, pid) {
+  if (pretend) return pretend.checkIds(idsText(cid, pid));   /* no device list */
+  if (!supported) return false;
+  disconnect();
+  let ok = false;
+  await connectTo(async () => {
+    const d = await navigator.bluetooth.requestDevice({
+      filters: [{ manufacturerData: [{ companyIdentifier: 0x5254, dataPrefix: Uint8Array.of(0x00, 0x72, cid[0], cid[1], pid),
+        mask: Uint8Array.of(0x00, 0xFF, 0xFF, 0xFF, 0xFF) }] }],
+      optionalServices: [SVC, JL_SVC],
+    });
+    store.set(`ids.${d.id}`, idsText(cid, pid));     /* remembered for this panel (device ids stay per site) */
+    ok = true;
+    return d;
+  }, true);
+  return ok;
+}
+/* as boards.json writes them: "0001/06" */
+export const idsText = (cid, pid) => `${String(cid[0]).padStart(2, "0")}${String(cid[1]).padStart(2, "0")}/${String(pid).padStart(2, "0")}`;
+
+async function connectTo(pick, quiet = false) {
   try {
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "LED_BLE" }, { services: [SVC] }], optionalServices: [SVC] });
+    const device = await pick();
     panel.device = device;
+    panel.ids = store.get(`ids.${device.id}`, null);
     panel.name = device.name || "panel";
     device.addEventListener("gattserverdisconnected", onDisconnected);
     setState("connecting");
@@ -158,7 +222,7 @@ export async function connect() {
   } catch (e) {
     if (e.name === "NotFoundError") {
       if (panel.state !== "connected") setState("idle");
-      toastError("No panel picked. If it isn't in the list: it takes one connection at a time, so close other tabs or apps using it, then switch the panel off and on.");
+      if (!quiet) toastError("No panel picked. If it isn't in the list: it takes one connection at a time, so close other tabs or apps using it, then switch the panel off and on.");
     } else {
       if (panel.device) { releaseDevice(); onDisconnected(); }
       setState("idle");
