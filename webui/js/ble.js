@@ -22,6 +22,18 @@ export const panel = {
 };
 let waiter = null, chain = Promise.resolve(), pollTimer = 0;
 const taps = [];
+
+/* The debug menu's pretend panel (debug.js): the page behaves as if that panel were connected. Requests get a
+   reply made up from the preset or are refused, and nothing goes to Bluetooth. fake: { device, reply(bytes) ->
+   reply or null, checkIds(ids) -> true or false }. Ends with the connection. */
+export const PRETEND_REFUSED = "A pretend panel: nothing was sent.";
+let pretend = null;
+export const pretending = () => !!pretend;
+export async function pretendConnect(fake) {
+  if (panel.device) disconnect();
+  pretend = fake;
+  await connectTo(async () => fake.device, true);
+}
 /* fn(packet) for every packet the panel accepted for writing (the panel preview replays them) */
 export const onPacket = (fn) => taps.push(fn);
 const setState = (s) => { panel.state = s; emit("state", s); };
@@ -36,6 +48,7 @@ function onNotify(ev) {
   if (waiter && v.length >= 4 && (v[2] | (v[3] << 8)) === waiter.cmd && (!waiter.match || waiter.match(v))) waiter.take(v);
 }
 export function rawSend(bytes, timeout, match) {
+  if (pretend) { const r = pretend.reply(bytes); return r ? Promise.resolve(r) : Promise.reject(new Error(PRETEND_REFUSED)); }
   return new Promise(async (resolve, reject) => {
     if (!panel.chWrite) { reject(new Error("Connect the panel first.")); return; }
     let reply = null, written = false, done = false;
@@ -56,6 +69,7 @@ export function rawSend(bytes, timeout, match) {
 }
 /* a packet that gets no reply (JieLi panels: "get ready to update", before jlota.js takes over) */
 export async function writePanel(bytes) {
+  if (pretend) throw new Error(PRETEND_REFUSED);
   if (!panel.chWrite) throw new Error("Connect the panel first.");
   await panel.chWrite.writeValueWithResponse(bytes);
   logPacket(bytes);
@@ -81,6 +95,7 @@ export const needsFirmware = (level) => panel.custom && panel.level >= level;
 export function releaseDevice() {
   const d = panel.device;
   panel.device = null;
+  pretend = null;
   if (!d) return;
   d.removeEventListener("gattserverdisconnected", onDisconnected);
   try { d.gatt.disconnect(); } catch (e) { /* already gone */ }
@@ -103,6 +118,7 @@ window.addEventListener("pagehide", releaseDevice);
    A second try a moment later usually works. While this runs, a disconnect doesn't forget the panel. */
 let linking = false;
 async function openLink() {
+  if (pretend) return { wr: {}, nt: new EventTarget() };   /* rawSend answers for it */
   for (let i = 0; ; i++) {
     try {
       const server = await panel.device.gatt.connect();
@@ -168,6 +184,7 @@ export async function connect() {
    doesn't advertise. So: let the panel go, then open the device list filtered to those IDs. If the panel shows
    up and is picked, it has them, and it's connected again. Call it from a click. Resolves to true or false. */
 export async function checkAdvertisedIds(cid, pid) {
+  if (pretend) return pretend.checkIds(idsText(cid, pid));   /* no device list */
   if (!supported) return false;
   disconnect();
   let ok = false;
