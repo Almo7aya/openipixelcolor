@@ -183,7 +183,8 @@ export async function checkAdvertisedIds(cid, pid) {
   }, true);
   return ok;
 }
-export const idsText = (cid, pid) => `${String(cid[0]).padStart(2, "0")}${String(cid[1]).padStart(2, "0")}/${pid}`;
+/* as boards.json writes them: "0001/06" */
+export const idsText = (cid, pid) => `${String(cid[0]).padStart(2, "0")}${String(cid[1]).padStart(2, "0")}/${String(pid).padStart(2, "0")}`;
 
 async function connectTo(pick, quiet = false) {
   try {

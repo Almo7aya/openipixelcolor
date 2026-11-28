@@ -20,10 +20,19 @@ import { readUfw, ufwHeader } from "./jlufw.js";
    the update and then never start again. Where other models share the family, the IDs in the panel's
    advertisement must match too (ids, checked in the device list). A panel that runs openipixelcolor is its
    board already. Builds not tried on a real panel yet ask first (riskConfirm). The boards below are known
-   even before latest.json is loaded or when the release has no file for them (a file can still be chosen).
+   even before latest.json is loaded or when the release has no file for them (a file can still be chosen):
+   the released boards of firmware/boards.json, in its order (tools/ci/check_webui.js compares them).
    JieLi boards (chip "jieli") take a .ufw through JieLi's own update service (jlota.js). */
 const FALLBACK_BOARDS = [
   { family: 3, chip: "mvsilicon", panel: "32x32", models: [0x81], tested: true },
+  { family: 8, chip: "mvsilicon", panel: "32x32", models: [0x81], tested: false },
+  { family: 13, chip: "mvsilicon", panel: "32x32", models: [0x81], tested: false },
+  { family: 2, chip: "mvsilicon", panel: "64x64", models: [0x00, 0x80], tested: false },
+  { family: 4, chip: "mvsilicon", panel: "64x64", models: [0x00, 0x80], tested: false },
+  { family: 5, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
+  { family: 7, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
+  { family: 10, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
+  { family: 16, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
   { family: 17, chip: "jieli", panel: "32x16", models: [0x82], tested: false, ids: "0001/06", key: 0xdb62, pid: "TR2311R003" },
   { family: 18, chip: "jieli", panel: "96x16", models: [0x84], tested: false, ids: "0001/07", key: 0xdb62, pid: "TR2311R002" },
   { family: 23, chip: "jieli", panel: "48x24", models: [0x89], tested: false, ids: "0001/15", key: 0xdb62, pid: "TR2410R003" },
@@ -57,9 +66,10 @@ const idsToCheck = () => {
   return fitsModel(b) && b.ids && panel.ids !== b.ids && panel.ids !== "other" ? b : null;
 };
 const idsOf = (b) => { const [c, p] = b.ids.split("/"); return { cid: [Number(c.slice(0, 2)), Number(c.slice(2))], pid: Number(p) }; };
-/* Before installing a build that hasn't been tried on a real panel: what it is, the risk, and an explicit
-   "I understand". Resolves to true to go ahead. */
-function riskConfirm(b, onClose) {
+/* Before installing on a board nobody has tried yet: what it is, the risk, and an explicit "I understand".
+   build: the file is openipixelcolor's build for it (else another firmware, for example the vendor's).
+   Resolves to true to go ahead. */
+function riskConfirm(b, onClose, build = true) {
   return new Promise((resolve) => {
     let yes = false;
     const tick = el("input", { type: "checkbox" });
@@ -71,8 +81,9 @@ function riskConfirm(b, onClose) {
       tone: "warn",
       icon: "warn",
       title: "This panel hasn't been tested",
-      text: "The build for this panel was made from what its own firmware does, but nobody has tried it on one " +
-        "yet. " + (isJieli(b) ? "If it doesn't start, getting the panel back takes JieLi's USB updater (a small " +
+      text: (build ? "The build for this panel was made from what its own firmware does, but nobody has tried it on " +
+        "one yet. " : "Nobody has installed firmware on this kind of panel from this page yet. ") +
+        (isJieli(b) ? "If it doesn't start, getting the panel back takes JieLi's USB updater (a small " +
         "programming tool) and the vendor's firmware." : "If it doesn't start, the panel may not be recoverable: " +
         "these panels have no programming port."),
       body: [
@@ -215,7 +226,7 @@ function choose(bytes, name, source = "file") {
     $("#fwKind").textContent = kind;
     $("#fwKind").classList.toggle("bad", !ok);
     $("#fwBack").hidden = !latest;
-  }
+  } else { $("#fwFacts").hidden = true; $("#fwBack").hidden = true; }   /* the release replaces a chosen file */
   $("#fwTwice").disabled = !fw.version;
   fw.data = ok ? enc : null;
   fw.name = name;
@@ -232,10 +243,11 @@ async function chooseRelease() {
   return choose(new Uint8Array(await r.arrayBuffer()), `${file} (latest release)`, "release") &&
     fw.version === latest.version && fw.family === b.family;
 }
-/* the board of what is about to be installed, when it hasn't been tried on a real panel; else null */
+/* the board of what is about to be installed (the panel's for another firmware), when it hasn't been tried on
+   a real panel; else null */
 const untestedTarget = () => {
   const b = boardFor(fw.family != null ? fw.family : panel.family);
-  return b && !b.tested && fw.family != null ? b : null;
+  return b && !b.tested ? b : null;
 };
 function backToRelease() {
   fw.source = "release"; fw.data = null; fw.version = latest ? latest.version : null;
@@ -282,15 +294,17 @@ async function otaSend(data, st) {
   }
 }
 
-/* JieLi boards: the .ufw through JieLi's update service (jlota.js), after the panel's "get ready" command.
-   The panel keeps its old firmware in the other bank until the new one is complete, then restarts. */
+/* JieLi boards: the .ufw through JieLi's update service (jlota.js), after the stock firmware's "get ready"
+   command. openipixelcolor doesn't need it, and takes 0xC002 for the vendor's own update (firmware/src/app/proto.c),
+   which restarts the panel 10 s later, in the middle of this one. The panel keeps its old firmware in the other
+   bank until the new one is complete, then restarts. */
 async function jlSend(ufw) {
   const prog = $("#fwProg");
   prog.hidden = false; prog.max = ufw.length; prog.value = 0;
   try {
     await jlUpdate({
       server: panel.device.gatt, ufw,
-      prepare: () => writePanel(Uint8Array.of(0x04, 0x00, 0x02, 0xc0)),
+      prepare: panel.custom ? null : () => writePanel(Uint8Array.of(0x04, 0x00, 0x02, 0xc0)),
       progress: (done, total) => { prog.max = total; prog.value = done; emit("install-progress", { done, total }); },
       log: (m) => console.log(m),
     });
@@ -328,17 +342,17 @@ export async function runInstall(rounds) {
   panel.busy = true; panel.holdDevice = true;
   render();
   await guard(true);
-  const data = fw.data, want = fw.version, st = { heard: false };
-  let sent = false;
+  const data = fw.data, want = fw.version, format = fw.format, st = { heard: false };   /* a file chosen meanwhile waits */
+  let sent = false, round = 0;
   try {
     await idle();
-    for (let round = 1; round <= rounds; round++) {
+    for (round = 1; round <= rounds; round++) {
       resetSteps(round, rounds);
       step("check", "done");
       step("send", "active");
       log(round === 1 ? "Sending…" : "Installing again, with the new firmware receiving it…");
       sent = false; st.heard = false;
-      if (fw.format === "ufw") await jlSend(data);
+      if (format === "ufw") await jlSend(data);
       else await otaSend(data, st);
       sent = true;
       step("send", "done"); step("restart", "active");
@@ -357,7 +371,9 @@ export async function runInstall(rounds) {
     emit("connected", { custom: panel.custom, level: panel.level, rescue: panel.rescue, version: panel.version });
     return { ok: true };
   } catch (e) {
-    const msg = sent ? e.message : `${e.message} Nothing was installed${st.heard ? "; the panel restarts in 10 s" : ""}.`;
+    const restarts = st.heard ? "; the panel restarts in 10 s" : "";
+    const msg = sent ? e.message : round > 1 ? `${e.message} ${want} is installed, but it couldn't install itself a second time${restarts}.`
+      : `${e.message} Nothing was installed${restarts}.`;
     const active = $("#fwSteps li[data-state='active']");
     if (active) active.dataset.state = "error";
     log(msg, true);
@@ -383,7 +399,7 @@ function render() {
   $("#fwLatestDate").textContent = latest ? new Date(latest.date).toLocaleDateString() : "";
   $("#fwNotes").hidden = !latest || !latest.release;
   if (latest && latest.release) $("#fwNotes").href = latest.release;
-  $("#fwSelfTest").disabled = panel.busy || !on || !panel.custom;
+  $("#fwSelfTest").disabled = panel.busy || !on || !panel.custom || isJieli(panelBoard());   /* 0xC000: not on JieLi */
 
   let status, label = "", primary = true;
   if (!on) status = "Connect a panel to check its firmware.";
@@ -395,6 +411,8 @@ function render() {
   }
   else if (fw.source === "file" && fw.data && fw.family != null && panel.family != null && fw.family !== panel.family)
     status = `This file is for another panel (${familyName(fw.family)}); this one is ${familyName(panel.family)}.`;
+  else if (fw.source === "file" && fw.data && isJieli(panelBoard()) !== (fw.format === "ufw"))
+    status = `This panel takes ${isJieli(panelBoard()) ? "a .ufw" : "an .ota.bin"} update file.`;
   else if (fw.source === "file") {
     status = fw.data ? `Ready: ${fw.name}.` : "This file can't be installed.";
     label = fw.data ? `Install ${fw.version ? `openipixelcolor ${fw.version}` : "this file"}` : "";
@@ -405,6 +423,7 @@ function render() {
     label = `Install openipixelcolor ${latest.version}`;
   }
   else if (newerVersion(latest.version, panel.version)) { status = `Update available: ${latest.version}.`; label = `Update to ${latest.version}`; }
+  else if (newerVersion(panel.version, latest.version)) { status = "Newer than the latest release."; label = `Install ${latest.version}`; primary = false; }
   else { status = "Up to date."; label = `Reinstall ${latest.version}`; primary = false; }
   $("#fwStatus").textContent = status;
   $("#fwStatus").classList.toggle("ok", on && status === "Up to date.");
@@ -428,7 +447,7 @@ async function onInstall() {
     if (!v) { log("The panel didn't answer. Nothing was installed.", true); return; }
     const risky = untestedTarget();
     if (risky) {                                       /* the warning is the confirmation */
-      if (!(await riskConfirm(risky))) return;
+      if (!(await riskConfirm(risky, null, fw.family != null))) return;
     } else {
       const now = fwVersionOf(v);
       $("#fwConfirm").textContent = `${now.custom ? now.text : `Stock ${now.text}`} → ${fw.version || "this file"}. Keep the panel on and nearby.`;
@@ -444,7 +463,7 @@ async function onInstall() {
 }
 
 async function selfTest() {
-  if (!panel.chWrite || !panel.custom || panel.busy) return;
+  if (!panel.chWrite || !panel.custom || panel.busy || isJieli(panelBoard())) return;
   panel.busy = true; render();
   try {
     await idle();

@@ -2,7 +2,8 @@
 //  - every module under webui/js compiles (node --check), and every import names a file that exists and
 //    something that file exports;
 //  - every element the scripts look up by id ($("#name")) exists in index.html, and no id is used twice;
-//  - every stylesheet, script and preview the page links to exists.
+//  - every stylesheet, script and preview the page links to exists;
+//  - the boards the firmware install knows without a release list match firmware/boards.json.
 //   node tools/ci/check_webui.js
 "use strict";
 const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
@@ -65,6 +66,14 @@ let clocks = [];
 try { clocks = JSON.parse(fs.readFileSync(path.join(dir, "previews", "clocks.json"), "utf8")); } catch (e) { fail(`previews/clocks.json: ${e.message}`); }
 if (clocks.length !== count("CLOCKS") || clocks.some((r) => !Array.isArray(r) || r.length !== 4)) fail("previews/clocks.json doesn't match CLOCKS (4 versions a face)");
 for (const name of new Set(clocks.flat())) preview(name);
+
+/* the boards firmware.js knows before latest.json loads: the released ones of firmware/boards.json, in order */
+const fallback = fs.readFileSync(path.join(dir, "js", "firmware.js"), "utf8").match(/const FALLBACK_BOARDS = (\[[\s\S]*?\]);/);
+const released = JSON.parse(fs.readFileSync(path.join(dir, "..", "firmware", "boards.json"), "utf8")).boards.filter((b) => b.release !== false);
+const boardKey = (b) => JSON.stringify(["family", "chip", "panel", "models", "tested", "ids", "key", "pid"].map((k) => b[k] ?? null));
+if (!fallback) fail("js/firmware.js: FALLBACK_BOARDS not found");
+else if (Function(`return ${fallback[1]}`)().map(boardKey).join() !== released.map(boardKey).join())
+  fail("js/firmware.js: FALLBACK_BOARDS doesn't match the released boards in firmware/boards.json");
 
 if (bad) process.exit(1);
 console.log(`web UI: ${modules.length} modules compile and link, ${idSet.size} element ids, all lookups and files found`);

@@ -165,7 +165,8 @@ function renderMemory() {
     if (ext) renderBar($("#stXMem"), $("#stXMemList"), jlXareas(st.slots * st.slotKb * K), { anim: animUsed }, "The extra memory chip", st);
     return;
   }
-  const fw = latest && panel.custom && panel.version === latest.version ? latest.size : null;
+  /* the size of this board's file in the release (latest.size is the 32 x 32 one's; releases before 108 list no boards) */
+  const fw = latest && b && panel.custom && panel.version === latest.version ? b.size || (b.family === 3 ? latest.size : null) : null;
   $("#stMemTitle").textContent = ext ? "The panel's own memory: 2 MB" : "The whole memory: 2 MB";
   renderBar($("#stMem"), $("#stMemList"), ext ? AREAS.map((a) => (a.id === "anim" ? MOVED : a)) : AREAS,
     { anim: ext ? null : animUsed, fw }, "The panel's 2 MB of flash", st);
