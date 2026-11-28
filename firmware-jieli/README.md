@@ -91,7 +91,10 @@ What's needed: one of the panels above with its stock firmware, Chrome or Edge o
 
 If the panel starts but something is wrong, install a fixed build the same way. Holding the button while
 switching the panel on starts it in rescue mode (Bluetooth and updates only), and so does a crash three times
-in a row. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
+in a row. These boards have no console, so each start keeps a note of how far it got (`src/oipc_main.c`); after a
+crash the web app shows it in the activity log as "an earlier crash was at 0x…". Copy that line into the
+report: the first two digits are the step the start had reached, the next two how long the display had been
+running, the last four why the chip restarted. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
 file**, and the iPixel Color app may offer its own update. If the panel doesn't start at all, it needs JieLi's
 USB updater and the vendor's firmware.
 
