@@ -167,6 +167,7 @@ static void use_internal(void) { st.ext = 0; st.n = ANIM_SLOTS_INT; st.prep = 0;
 /* animations in the internal flash (stored by older versions) -> the same slots in the external flash */
 static void move_internal(void)
 {
+#if ANIM_SLOTS_INT                                  /* none on the JieLi boards */
     for (unsigned i = 0; i < ANIM_SLOTS_INT; ) {
         const uint8_t *h = app_flash_ptr(ANIM_BASE + soff(i));
         if (!hdr_ok_n(h, i, ANIM_SLOTS_INT, 1)) { i++; continue; }
@@ -180,11 +181,13 @@ static void move_internal(void)
         }
         i += nslots(len);
     }
+#endif
 }
 
 /* old copies in the internal flash whose twin is in the external flash: removed (the header sector) */
 static void tidy_internal(void)
 {
+#if ANIM_SLOTS_INT
     uint8_t x[HDR];
     for (unsigned i = 0; i < ANIM_SLOTS_INT; i++) {
         const uint8_t *h = app_flash_ptr(ANIM_BASE + soff(i));
@@ -192,6 +195,7 @@ static void tidy_internal(void)
         if (st_read(soff(i), x, HDR) != 0 || rd32(x + H_CRC) != rd32(h + H_CRC)) continue;
         app_flash_write_sector(ANIM_BASE + soff(i), &ram_ff, 4);
     }
+#endif
 }
 
 /* the external flash is erased: move the old animations in, then mark it ours */

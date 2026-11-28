@@ -56,14 +56,15 @@ docs/               PROTOCOL.md (every command), HARDWARE.md (the board), OTHER-
 cd firmware && ./build.sh                  # or .\build.ps1 on Windows (WSL); -> build/fw.bin, build/fw.ota.bin
 ./build.sh boards                          # every panel in firmware/boards.json -> build/f<family>/
 
-gcc -O2 -std=gnu11 -Wall -Wextra -Werror -Ifirmware/src/app tools/sim/sim.c \
-    firmware/src/app/{gfx,effects,fx_more,fx_demo,fx_sim,fx_finals,fx_synth,emblem,modes,clockface,clockface2,clockface3,tables,font5x7,settings,textfx,anim,screens}.c -o sim
+python3 -I tools/sim/build.py --out sim    # the simulator, 32 x 32 (--family 18: a JieLi panel's own size)
 ./sim settings                             # saved settings on emulated flash
 node tools/sim/anim_vectors.js vec && ./sim anim vec   # stored animations, both flash chips
-./sim previews && python tools/sim/make_previews.py previews.bin webui/previews
+./sim previews && python tools/sim/make_previews.py previews.bin webui/previews   # webui/previews/<w>x<h>
+                                           # for the JieLi panels (built with --family 17 / 18 / 23)
+python tools/sim/cmp_frames.py old/previews.bin previews.bin   # same pictures as before?
 (cd tools/sim && gcc -O2 -std=gnu11 -DBOARD_FAMILY=5 display_test.c ../../firmware/src/drv/gamma_lut.c -o dt && ./dt)
                                            # the panel driver of one board (Linux; the CI runs every family)
-python tools/wasm/build.py                 # webui/panel.wasm (clang + wasm-ld)
+python tools/wasm/build.py                 # webui/panel.wasm and panel-<w>x<h>.wasm (clang + wasm-ld)
 python3 -I firmware-jieli/fetch.py ~/jieli && python3 -I firmware-jieli/build.py   # the JieLi boards (Linux/WSL)
 node tools/ci/check_webui.js               # modules, imports, element ids, files
 node tools/ci/jlota_test.mjs               # the web app's JieLi update against a simulated panel
@@ -79,12 +80,21 @@ Most mistakes in effects and clock faces only show up there.
 ## Writing firmware app code
 
 - Integer maths only, no floating point, no C library. C11 (`gnu11`), 4 spaces.
-- RAM is tight (a few KB free). No large static or global arrays: an effect keeps its state in
-  `fx_scratch()` (`FX_SCRATCH_BYTES`, shared, one effect at a time; `init()` resets it). Clock faces use the
-  upper half of it. Better still, draw each frame from the time alone.
-- `frame(t)` gets the time in ms and is called about 40 times a second; redrawing all 32 × 32 pixels is fine.
+- **Any size.** Everything is drawn at `GFX_W` × `GFX_H`, fixed per build: 32 × 32 on the MVSilicon boards, the
+  panel's own size on the JieLi ones (32 × 16, 96 × 16, 48 × 24, 192 × 32). Fill the whole panel; lay strips
+  out side by side (`FX_WIDE`); choose layouts by shape, never by exact size. A change that shouldn't alter
+  the picture must leave the 32 × 32 output byte for byte the same (`cmp_frames.py`, also the number and
+  order of random numbers drawn). Look at the other sizes too (`--family`, `make_sheet.py`).
+- RAM is tight. No large static or global arrays: an effect keeps its state in `fx_scratch()`
+  (`FX_SCRATCH_BYTES`, shared, one effect at a time; `init()` resets it; 4 KiB, more on bigger panels,
+  `BOARD_FX_RAM` where a board allows less). Clock faces use the upper half of it. An effect whose state can't
+  fit a board's memory is left out there (`#if` on its size, a gap in `effects[]`: see `FIRE_FITS`). Better
+  still, draw each frame from the time alone.
+- `frame(t)` gets the time in ms and is called about 40 times a second; 192 × 32 is six times the pixels of
+  32 × 32 on a 96 MHz chip, so keep per-pixel work light.
 - Helpers: `gfx.h` (pixels, lines, text, 7-segment digits, clipping), `fx_util.h` (`SN`/`CS` sine and cosine
-  with 256 steps a turn, `fx_mix`, `fx_isqrt`, `fx_hash`), `tables.h` (`sin8`, `ang32`, `dist32`, `font5x7`).
+  with 256 steps a turn, `fx_mix`, `fx_isqrt`, `fx_hash`, `FX_CX`/`FX_CY`, `FX_AREA`, `fx_wrap`), `tables.h`
+  (`sin8`, `ang_tab` and `dist_tab` at the drawing size, `font5x7`).
 - The 3 × 5 font has only `0-9 A-Z space : . - ! ? ' / % + $`. Anything else draws nothing.
 - With `-Wextra`: no unused parameters, watch signed/unsigned comparisons, one statement per `if` line.
 

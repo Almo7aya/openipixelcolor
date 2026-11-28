@@ -25,9 +25,9 @@ export const MODES = ["Effect", "Clock", "Text", "Picture or drawing", "Equalize
   "Test pattern", "Starting up", "Animation", "Welcome screen"];
 export const TESTS = ["Orientation marker", "Colour bars", "Brightness ramps", "Checkerboard", "Row sweep", "Column sweep", "All white"];
 export const fxIndex = (name) => Math.max(0, EFFECTS.indexOf(name));
-/* the effect and clock previews: previews/ for 32 x 32, previews/<w>x<h>/ for the JieLi panels, which draw at
-   their own size (tools/sim/make_previews.py); other sizes show the 32 x 32 ones */
-const PREVIEW_SIZES = ["32x16", "96x16", "48x24", "192x32"];
+/* the effect and clock previews: previews/ for 32 x 32, previews/<w>x<h>/ for the released JieLi panels, which
+   draw at their own size (tools/sim/make_previews.py); other sizes show the 32 x 32 ones */
+const PREVIEW_SIZES = ["32x16", "96x16", "48x24"];
 export const nativePreviews = () => PREVIEW_SIZES.includes(`${size.w}x${size.h}`);
 export const previewDir = () => (nativePreviews() ? `previews/${size.w}x${size.h}` : "previews");
 export const previewOf = (kind, i) => `${previewDir()}/${kind}-${String(i).padStart(2, "0")}`;
