@@ -1,13 +1,13 @@
 // Play, one page of sections: effects and clock faces as animated preview tiles (drawn by the firmware's
 // own code in the simulator, tools/sim/make_previews.py) with shuffle and clock options, the animations
 // stored on the panel (library.js), and the tools.
-import { $, $$, el, on, store, reducedMotion } from "./core.js?v=658619a";
-import { CMD, MODE } from "./protocol.js?v=658619a";
-import { panel, send, act } from "./ble.js?v=658619a";
-import { EFFECTS, CLOCKS, TESTS, previewOf, previewDir, nativePreviews } from "./catalog.js?v=658619a";
-import { size } from "./size.js?v=658619a";
-import { toastError } from "./toast.js?v=658619a";
-import { go } from "./nav.js?v=658619a";
+import { $, $$, el, on, store, reducedMotion } from "./core.js?v=286da90";
+import { CMD, MODE } from "./protocol.js?v=286da90";
+import { panel, send, act } from "./ble.js?v=286da90";
+import { EFFECTS, CLOCKS, TESTS, previewOf, previewDir, nativePreviews } from "./catalog.js?v=286da90";
+import { size } from "./size.js?v=286da90";
+import { toastError } from "./toast.js?v=286da90";
+import { go } from "./nav.js?v=286da90";
 
 const pic = (name) => name + (reducedMotion() ? ".png" : ".gif");
 

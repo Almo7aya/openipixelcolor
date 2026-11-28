@@ -1,11 +1,11 @@
 // Live preview of the text playlist on the panel preview: the firmware's timeline and effects
 // (firmware/src/app/textfx.c) ported line by line, so what it shows is what the panel shows.
 // Other panel sizes: the panel's own code (virtual.js, panel-<w>x<h>.wasm) plays the messages.
-import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=658619a";
-import { glyph, glyphSpan } from "../led.js?v=658619a";
-import { is32, sizeText } from "../size.js?v=658619a";
-import { CMD, packet } from "../protocol.js?v=658619a";
-import { textPreview, stopTextPreviewWasm } from "../virtual.js?v=658619a";
+import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=286da90";
+import { glyph, glyphSpan } from "../led.js?v=286da90";
+import { is32, sizeText } from "../size.js?v=286da90";
+import { CMD, packet } from "../protocol.js?v=286da90";
+import { textPreview, stopTextPreviewWasm } from "../virtual.js?v=286da90";
 
 const p2 = (n) => String(n).padStart(2, "0");
 export function expandTokens(t) {

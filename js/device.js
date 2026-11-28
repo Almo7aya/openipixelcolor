@@ -1,12 +1,12 @@
 // The device column (and the top strip on phones): connection, the panel preview (virtual.js draws what
 // the panel shows), power, brightness. The activity log under it is log.js.
-import { $, on, emit } from "./core.js?v=658619a";
-import { CMD, MODE } from "./protocol.js?v=658619a";
-import { panel, supported, connect, send, act } from "./ble.js?v=658619a";
-import { EFFECTS, CLOCKS, MODES } from "./catalog.js?v=658619a";
-import { drawDotText } from "./led.js?v=658619a";
-import { initMirror } from "./mirror.js?v=658619a";
-import { sizeText } from "./size.js?v=658619a";
+import { $, on, emit } from "./core.js?v=286da90";
+import { CMD, MODE } from "./protocol.js?v=286da90";
+import { panel, supported, connect, send, act } from "./ble.js?v=286da90";
+import { EFFECTS, CLOCKS, MODES } from "./catalog.js?v=286da90";
+import { drawDotText } from "./led.js?v=286da90";
+import { initMirror } from "./mirror.js?v=286da90";
+import { sizeText } from "./size.js?v=286da90";
 
 let animName = (slot) => `slot ${slot + 1}`;
 export const setAnimNamer = (fn) => { animName = fn; };

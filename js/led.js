@@ -1,5 +1,5 @@
 // The panel's 5x7 font (same table as the firmware) and LED-dot drawing for the wordmark.
-import { FONT5X7 } from "./font5x7.js?v=658619a";
+import { FONT5X7 } from "./font5x7.js?v=286da90";
 
 export function glyph(ch) {
   let c = ch.charCodeAt(0);

@@ -3,17 +3,17 @@
 // different file (the build on this computer, any .bin) can be chosen instead. Each install: 12 KB blocks
 // that must each be confirmed, the restart, connect again, check the version. Also the flash self-test and
 // the update notice.
-import { $, $$, el, on, emit, store, kb } from "./core.js?v=658619a";
+import { $, $$, el, on, emit, store, kb } from "./core.js?v=286da90";
 import { CMD, packet, u32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
-         fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js?v=658619a";
+         fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js?v=286da90";
 import { panel, rawSend, send, idle, reconnect, disconnect, refreshStatus, connect, supported,
-         checkAdvertisedIds, writePanel, onNotification } from "./ble.js?v=658619a";
-import { size, sizeText } from "./size.js?v=658619a";
-import { toast, toastError } from "./toast.js?v=658619a";
-import { dialog, dlgButton, dlgFacts } from "./dialog.js?v=658619a";
-import { jlUpdate } from "./jlota.js?v=658619a";
-import { pullUpdate } from "./pullota.js?v=658619a";
-import { readUfw, ufwHeader } from "./jlufw.js?v=658619a";
+         checkAdvertisedIds, writePanel, onNotification } from "./ble.js?v=286da90";
+import { size, sizeText } from "./size.js?v=286da90";
+import { toast, toastError } from "./toast.js?v=286da90";
+import { dialog, dlgButton, dlgFacts } from "./dialog.js?v=286da90";
+import { jlUpdate } from "./jlota.js?v=286da90";
+import { pullUpdate } from "./pullota.js?v=286da90";
+import { readUfw, ufwHeader } from "./jlufw.js?v=286da90";
 
 /* Boards: one build per firmware family (firmware/boards.json; latest.json lists them with their files).
    The family is the major number of the stock firmware (3.17 -> 3), or what openipixelcolor reports (ble.js).

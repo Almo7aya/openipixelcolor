@@ -1,9 +1,9 @@
 // Moving previews of the animations stored on the panel, decoded from this browser's copy (idb.js) exactly
 // as the panel plays them. Animations sent from another device have no copy here: their saved picture, if
 // any, stands in. One animation frame loop drives every preview on the page.
-import { reducedMotion } from "./core.js?v=658619a";
-import { getAnim } from "./idb.js?v=658619a";
-import OPA from "./create/anim-codec.js?v=658619a";
+import { reducedMotion } from "./core.js?v=286da90";
+import { getAnim } from "./idb.js?v=286da90";
+import OPA from "./create/anim-codec.js?v=286da90";
 
 const decoded = new Map();                              // crc -> Promise<frames | null>
 const playing = new Set();                              // { cv, frames, i, due }
