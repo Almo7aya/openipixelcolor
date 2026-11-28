@@ -100,7 +100,9 @@ void proto_handle(const uint8_t *pkt, unsigned len)
         if (!ok) kprintf("ota chunk %u failed\n", len > 4 ? pkt[4] : 0);
         break; }
     case 0xC002: case 0xC003:                          /* companion-module OTA mode: just acknowledge */
+#if !BOARD_JIELI    /* JieLi: the iPixel Color app sends it before JieLi's own update, which no timer must cut short */
         arm_ota_timer();
+#endif
         link_reply(cmd, 1, 0, 0);
         break;
     case 0xC004:                                       /* reply as 0xC003, then reset (vendor behaviour) */
