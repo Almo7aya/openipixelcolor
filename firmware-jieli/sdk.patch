@@ -1,3 +1,16 @@
+diff --git a/apps/spp_and_le/board/br23/board_ac635n_demo.c b/apps/spp_and_le/board/br23/board_ac635n_demo.c
+index 66347cc..cac73fb 100644
+--- a/apps/spp_and_le/board/br23/board_ac635n_demo.c
++++ b/apps/spp_and_le/board/br23/board_ac635n_demo.c
+@@ -552,7 +552,7 @@ void board_power_init(void)
+ #if (!TCFG_IOKEY_ENABLE && !TCFG_ADKEY_ENABLE)
+     charge_check_and_set_pinr(0);
+ #endif
+-#if USER_UART_UPDATE_ENABLE
++#if 0 //USER_UART_UPDATE_ENABLE: openipixelcolor starts it itself, when the panel's Bluetooth chip asks
+ 	{
+ #include "uart_update.h"
+ 		uart_update_cfg update_cfg = {
 diff --git a/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h b/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h
 index 6977b3d..1c20f5f 100644
 --- a/apps/spp_and_le/board/br23/board_ac635n_demo_cfg.h
@@ -53,3 +66,51 @@ index 13a2c04..da6b4a4 100644
  
  #define CONFIG_UPDATE_JUMP_TO_MASK              0   	//配置升级到loader的方式0为直接reset,1为跳转(适用于芯片电源由IO口KEEP住的方案,需要注意检查跳转前是否将使用DMA的硬件模块全部关闭)
  
+diff --git a/apps/spp_and_le/examples/trans_data/app_spp_and_le.c b/apps/spp_and_le/examples/trans_data/app_spp_and_le.c
+index cff8b06..46d3f0f 100644
+--- a/apps/spp_and_le/examples/trans_data/app_spp_and_le.c
++++ b/apps/spp_and_le/examples/trans_data/app_spp_and_le.c
+@@ -71,7 +71,7 @@ static void spple_set_soft_poweroff(void)
+     is_app_spple_active = 1;
+     //必须先主动断开蓝牙链路,否则要等链路超时断开
+ 
+-#if TCFG_USER_BLE_ENABLE
++#if TCFG_USER_BLE_ENABLE && !defined(OIPC_NO_BT_STACK)
+     btstack_ble_exit(0);
+ #endif
+ 
+@@ -79,7 +79,7 @@ static void spple_set_soft_poweroff(void)
+     btstack_edr_exit(0);
+ #endif
+ 
+-#if (TCFG_USER_EDR_ENABLE || TCFG_USER_BLE_ENABLE)
++#if (TCFG_USER_EDR_ENABLE || TCFG_USER_BLE_ENABLE) && !defined(OIPC_NO_BT_STACK)
+     //延时300ms，确保BT退出链路断开
+     sys_timeout_add(NULL, power_set_soft_poweroff, WAIT_DISCONN_TIME_MS);
+ #else
+@@ -148,7 +148,10 @@ static void spple_app_start()
+         clk_set("sys", BT_NORMAL_HZ);
+ 
+ //有蓝牙
+-#if (TCFG_USER_EDR_ENABLE || TCFG_USER_BLE_ENABLE)
++#ifdef OIPC_NO_BT_STACK      //openipixelcolor: this board's Bluetooth is a separate chip (build.py)
++        extern void oipc_start(void);
++        oipc_start();
++#elif (TCFG_USER_EDR_ENABLE || TCFG_USER_BLE_ENABLE)
+         u32 sys_clk =  clk_get("sys");
+         bt_pll_para(TCFG_CLOCK_OSC_HZ, sys_clk, 0, 0);
+ 
+diff --git a/apps/spp_and_le/include/app_config.h b/apps/spp_and_le/include/app_config.h
+index fc0a639..fcee9d8 100644
+--- a/apps/spp_and_le/include/app_config.h
++++ b/apps/spp_and_le/include/app_config.h
+@@ -413,7 +413,9 @@
+ #endif
+ 
+ #if (defined(CONFIG_CPU_BR23) || defined(CONFIG_CPU_BR25) || defined(CONFIG_CPU_BD29) || defined(CONFIG_CPU_BD19) || defined(CONFIG_CPU_BR30) || defined(CONFIG_CPU_BR34))
++#ifndef USER_UART_UPDATE_ENABLE                 //openipixelcolor: build.py turns it on for the boards that need it
+ #define USER_UART_UPDATE_ENABLE           0//用于客户开发上位机或者多MCU串口升级方案,请确保串口通信前已经退出powerdown,需要在对应的board添加初始化和唤醒口配置参考board_ac632n_demo.c
++#endif
+ 
+ #define UART_UPDATE_SLAVE	0
+ #define UART_UPDATE_MASTER	1

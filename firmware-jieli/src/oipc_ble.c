@@ -8,7 +8,10 @@
  *   0xAE00  JieLi's update service (RCSP): AE01 / AE02, handled by the SDK (le_gatt_server.c)
  *
  * The advertisement carries the name ("LED_BLE_" and the last three bytes of the address) and the service
- * 0x00FA, so the web app finds the panel as it finds stock ones. */
+ * 0x00FA, so the web app finds the panel as it finds stock ones.
+ *
+ * Not on the 192 x 32: its Bluetooth is a separate chip (port_btchip.c) and the SDK's stack isn't started, so
+ * none of this runs there. */
 #include <string.h>
 #include "system/app_core.h"
 #include "system/includes.h"

@@ -158,7 +158,14 @@ All four share the chip, the flash layout, the model key and JieLi's update sche
   image's program area, writes them to the bank that isn't running, checks it and restarts;
   `05 00 AA 55 01` means it worked. It checks the product ID (`TR2412R011`), the key and the CRCs, not who
   made the file. (From the app and the 29.12 program; how the Bluetooth chip turns the panel's UART frames
-  into these notifications is inferred.) The web app does the same in `webui/js/pullota.js` (boards.json
+  into these notifications is inferred.)
+- **192 × 32, the link to the Bluetooth chip:** UART2 at 3 Mbaud 8N1 on PB9 (to the chip) and PB10 (from
+  it), and SPI1 with the AC635N as the slave (clock PB0, data in PB2, PB3 low while the chip sends). For each
+  packet the phone writes, the chip first sends its length (2 bytes) on the UART, then clocks the whole packet
+  in over SPI. Replies go back as bare packets on the UART. The chip decides the name, the advertisement (with
+  the IDs) and the MTU by itself; nothing is sent to it at start. Its own message `0xC005` is answered with
+  `08 00 05 C0 00 01 16 8F` once the panel has started. The stock firmware reports the Bluetooth version "1.22"
+  as a constant of its own. The web app does the same in `webui/js/pullota.js` (boards.json
   `"update": "pull"`), with a time limit the app doesn't have: some failures send no status, so after 25 s
   without a request it stops and asks for the panel to be switched off and on. While the board isn't
   released it installs only after the debug menu's "Allow installing unreleased boards".

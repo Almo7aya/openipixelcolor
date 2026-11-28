@@ -11,7 +11,7 @@ https://github.com/Jieli-Tech/fw-AC63_BT_SDK at SDK_COMMIT (default ~/jieli/fw-A
 that clone: it applies sdk.patch (the SDK's settings this panel needs), links this repository into it as
 apps/oipc, and runs the SDK's own Makefile for the AC635N ("br23") with the source list changed: the SDK
 example's Bluetooth server (ble_trans.c) is replaced by ours, and the app (firmware/src/app) and the JieLi
-platform layer (firmware-jieli/src) are added.
+platform layer (firmware-jieli/src) are added. A board can add SDK sources (EXTRA) and defines (BOARD_DEFINES).
 """
 import argparse
 import os
@@ -34,6 +34,9 @@ BOARD_DIR = "apps/spp_and_le/board/br23"            # AC635N
 UP = "../../../.."                                    # from BOARD_DIR to the SDK root (the Makefile's ROOT_PREFIX)
 REPLACED = [f"{UP}/apps/spp_and_le/examples/trans_data/ble_trans.c"]
 EXTRA = {29: [f"{UP}/cpu/br23/pap.c"]}               # SDK drivers a board needs that the example doesn't build
+# the 192 x 32's Bluetooth is a separate chip (src/port_btchip.c): the SDK's own stack isn't started (sdk.patch),
+# and JieLi's UART update (apps/common/update/uart_update.c, slave) is built in for the chip to hand over to
+BOARD_DEFINES = {29: ["-DOIPC_NO_BT_STACK", "-DUSER_UART_UPDATE_ENABLE=1"]}
 APP_SKIP = {"app_port.c", "ota.c"}                    # the other boards' platform pieces
 BOARDS = {b["board"]: b for b in firmware_files.ALL_BOARDS if b["chip"] == "jieli"}   # also those not released
 MIN_HEAP = 48 * 1024                                  # RAM left for JieLi's system and Bluetooth (heap)
@@ -63,6 +66,10 @@ def prepare_sdk(sdk):
     patch = os.path.join(HERE, "sdk.patch")
     applied = subprocess.run(["git", "-C", sdk, "apply", "--reverse", "--check", patch], capture_output=True).returncode == 0
     if not applied:
+        if subprocess.run(["git", "-C", sdk, "apply", "--check", patch], capture_output=True).returncode:
+            # an older sdk.patch is in: put the files this one changes back first
+            files = re.findall(r"^diff --git a/(\S+)", open(patch, encoding="utf-8").read(), re.M)
+            run(["git", "-C", sdk, "checkout", "--", *files])
         run(["git", "-C", sdk, "apply", patch])
         print("applied sdk.patch")
     link = os.path.join(sdk, "apps", "oipc")
@@ -98,7 +105,11 @@ def build(a, sdk, tc, b):
     have = make_var(sdk, tc, "c_SRC_FILES")
     src = [f for f in have if f not in REPLACED] + [f for f in EXTRA.get(b["family"], []) if f not in have] + sources()
     includes = [f"-I{UP}/apps/oipc/firmware/src", f"-I{UP}/apps/oipc/firmware-jieli/src"] + make_var(sdk, tc, "INCLUDES")
-    defines = make_var(sdk, tc, "DEFINES") + [f"-DBOARD_FAMILY={b['family']}", f"-DFW_VERSION={a.version}"]
+    defines = (make_var(sdk, tc, "DEFINES") + [f"-DBOARD_FAMILY={b['family']}", f"-DFW_VERSION={a.version}"]
+               + BOARD_DEFINES.get(b["family"], []))
+    elf = os.path.join(sdk, "cpu", "br23", "tools", "sdk.elf")
+    if os.path.exists(elf):
+        os.remove(elf)                                  # shared by the boards: make would keep another board's
     run(["make", "-C", os.path.join(sdk, BOARD_DIR), f"-j{a.j}", f"TOOL_DIR={tool_dir}", f"BUILD_DIR={objs}",
          "RUN_POST_SCRIPT=true", "c_SRC_FILES=" + " ".join(src), "INCLUDES=" + " ".join(includes),
          "DEFINES=" + " ".join(defines)])
@@ -108,7 +119,6 @@ def build(a, sdk, tc, b):
     if heap < MIN_HEAP:
         sys.exit(f"too little RAM left: {heap} bytes, at least {MIN_HEAP} needed")
 
-    elf = os.path.join(sdk, "cpu", "br23", "tools", "sdk.elf")
     os.makedirs(a.out, exist_ok=True)
     parts = []
     for sec in (".text", ".data"):

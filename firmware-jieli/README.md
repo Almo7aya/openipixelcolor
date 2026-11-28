@@ -13,6 +13,7 @@ expects from a panel.
 |---|---|---|
 | LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers; untested |
 | Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Untested |
+| The 192 × 32's link to its separate Bluetooth chip, and the update through it | `src/port_btchip.c` | Untested |
 | External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Untested; the same chip wiring is assumed on all four |
 | Key (PB01), crash count, rescue mode | `src/port_sys.c`, `src/oipc_main.c` | Untested; PB01 is the 48 × 24's key, assumed on the others |
 | Build with JieLi's SDK and toolchain | `build.py`, `fetch.py`, `sdk.patch` | Done; the CI builds it |
@@ -39,13 +40,11 @@ expects from a panel.
 Other models share some of these firmware families (17.06, 18.17 and 29.08 are other boards): the web app only
 offers a build to a panel whose IDs match.
 
-**The 192 × 32 isn't released yet.** On that board Bluetooth is a separate chip, linked to the AC635N by a UART
-and SPI (docs/OTHER-PANELS.md); the build still runs Bluetooth on the AC635N itself, as the other three boards
-do, so on this panel it would have no Bluetooth at all. It is built (`release: false` in
-`../firmware/boards.json`: not published, not offered by the web app) and everything it draws is ready; it needs
-the link to that chip, and the update path through it, before anyone tries it. It also has less memory to spare
-than the others: the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants, maze) are
-left out on it (`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
+**The 192 × 32 isn't released yet** (`release: false` in `../firmware/boards.json`: not published, not offered
+by the web app) until someone has tried it. Its Bluetooth is a separate chip, which the build talks to as the
+stock firmware does ([below](#the-192--32s-bluetooth-chip)). It also has less memory to spare than the others:
+the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants, maze) are left out on it
+(`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
 
 ## Building
 
@@ -61,9 +60,10 @@ Each build also prints how much RAM is left for JieLi's system and Bluetooth (he
 
 Neither the toolchain nor the SDK is part of this repository. `build.py` works in the SDK's folder: it applies
 `sdk.patch` (two update banks, JieLi's update service on, the debug UART and the SDK's key handling off, the CPU
-at 96 MHz), links this repository in as `apps/oipc`, and runs the SDK's own Makefile for the AC635N ("br23")
-with the source list changed: the SDK example's Bluetooth server is replaced by `src/oipc_ble.c`, and the app
-and `src/` are added. Then it packs `app.bin` into a `.ufw` with the board's profile and checks the result.
+at 96 MHz, and two switches only the 192 × 32 turns on: below), links this repository in as `apps/oipc`, and
+runs the SDK's own Makefile for the AC635N ("br23") with the source list changed: the SDK example's Bluetooth
+server is replaced by `src/oipc_ble.c`, and the app and `src/` are added. Then it packs `app.bin` into a `.ufw`
+with the board's profile and checks the result.
 
 `webui/serve.py` offers the newest `.ufw` in `build/` for the connected panel's size as "the build on this
 computer".
@@ -93,6 +93,41 @@ switching the panel on starts it in rescue mode (Bluetooth and updates only), an
 in a row. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
 file**, and the iPixel Color app may offer its own update. If the panel doesn't start at all, it needs JieLi's
 USB updater and the vendor's firmware.
+
+## The 192 × 32's Bluetooth chip
+
+On the 192 × 32 the AC635N doesn't do Bluetooth: a separate chip advertises the panel, takes the phone's writes
+and passes each packet on whole ([docs/OTHER-PANELS.md](../docs/OTHER-PANELS.md#the-jieli-panels)).
+`src/port_btchip.c` is the AC635N's side of that link:
+
+- The chip first sends a packet's length (2 bytes) on UART2 (PB10, 3 Mbaud), then clocks the whole packet in on
+  SPI1, the AC635N being the slave (clock PB0, data PB2, PB3 low while it sends). The UART interrupt arms SPI1's
+  DMA for exactly that length; the packet goes into the same ring as on the other boards (`src/port_link.c`),
+  so the app takes it as usual. Replies go back as bare packets on UART2 (PB9).
+- `0xC005` comes from the chip itself: it gets the stock firmware's answer, `08 00 05 C0 00 01 16 8F`, once the
+  boot screen is over (in rescue mode at once). Its bytes 4-5 are passed on as the module's version, which the
+  web app shows under Device (what the chip means by them isn't known).
+- `05 00 AA 55 02` hands over to an update, in the stock firmware's order: the panel goes dark, echoes the five
+  bytes, closes UART2, and starts JieLi's UART update (the SDK's `uart_update.c`, slave, on UART1 through the
+  pin crossbar) on PB10/PB9. The chip then feeds it the `.ufw` piece by piece, the same route the iPixel Color
+  app takes for 29.x; the panel restarts into the new bank when it's done. If it fails, the panel stays dark
+  until it's switched off and on, and the old firmware starts. Other payloads are only echoed.
+- The SDK's own Bluetooth isn't started on this board, so the AC635N advertises nothing and the RAM the
+  Bluetooth tasks would take stays free; JieLi's update service (`0xAE00`) isn't there either. `build.py` gives
+  this board two defines: `OIPC_NO_BT_STACK` (`sdk.patch`: the SDK's app shell then starts our app instead of
+  Bluetooth) and `USER_UART_UPDATE_ENABLE=1` (the SDK's own switch for its UART update; `sdk.patch` keeps it 0
+  for the others and stops the SDK's demo board from starting it at power-up).
+
+What the stock firmware doesn't settle is a named constant at the top of `port_btchip.c`, set as the stock
+firmware sets it: SPI1 samples on the falling clock edge with the clock idle low (mode 1), its CS enable bit is
+set, a packet counts only if PB3 is low when it has arrived, `0xC005` is answered after the boot screen.
+Packets longer than 4608 bytes aren't taken (`OIPC_PKT_MAX`, as on the other JieLi boards; the stock firmware
+takes up to 12 320).
+
+First things to check on a real panel: does the web app connect and read the versions (`0x8005`: the link works
+both ways)? Does the Bluetooth module version under Device show something other than 0.00 (the chip's
+`0xC005` arrived)? Do long packets work (a picture, an animation upload)? Then an update through
+`05 00 AA 55 02`.
 
 ## How the update file works
 

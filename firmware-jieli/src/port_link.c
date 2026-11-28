@@ -3,14 +3,17 @@
  * Bytes written to characteristic FA02 arrive in the Bluetooth task (oipc_ble.c) and go into a ring; the app
  * task takes packets out of it in link_poll(): u16 length (header included, little-endian), u16 command,
  * payload, the same packets as on the other boards. A client may split a packet over several writes.
- * Replies go out as notifications on FA03: u16 length | u16 command | u8 status | extra. */
+ * Replies go out as notifications on FA03: u16 length | u16 command | u8 status | extra.
+ *
+ * On the 192 x 32 the panel's separate Bluetooth chip fills the ring instead, a whole packet at a time, and
+ * takes the replies (port_btchip.c). */
 #include <string.h>
 #include "drv/link.h"
 #include "hal/timer.h"
 #include "oipc.h"
 
 #define RING      8192u                 /* power of two */
-#define PKT_MAX   4608u                 /* the largest packet the app takes (a text strip, ~3.1 KiB) */
+#define PKT_MAX   OIPC_PKT_MAX
 #define STALE_MS  1000u                 /* a packet that stops half way is dropped */
 
 static uint8_t ring[RING];
@@ -31,7 +34,13 @@ void oipc_link_rx(const uint8_t *data, unsigned len)
 
 void oipc_link_reset(void) { drop = 1; }
 
-void link_init(void) { head = tail = 0; pkt_len = 0; pkt_done = 0; }
+void link_init(void)
+{
+    head = tail = 0; pkt_len = 0; pkt_done = 0;
+#if BOARD_FAMILY == 29
+    oipc_btchip_init();
+#endif
+}
 
 unsigned link_poll(const uint8_t **out)
 {
@@ -51,6 +60,9 @@ unsigned link_poll(const uint8_t **out)
         }
         if (pkt_len >= 2u && pkt_len == pkt_want) {
             tail = t;
+#if BOARD_FAMILY == 29
+            if (oipc_btchip_own(pkt, pkt_len)) { pkt_len = 0; continue; }   /* the chip's own messages */
+#endif
             pkt_done = 1;
             *out = pkt;
             return pkt_len;
@@ -69,5 +81,9 @@ void link_reply(uint16_t cmd, uint8_t status, const uint8_t *extra, unsigned ext
     b[2] = (uint8_t)cmd; b[3] = (uint8_t)(cmd >> 8);
     b[4] = status;
     if (extra_len) memcpy(b + 5, extra, extra_len);
+#if BOARD_FAMILY == 29
+    oipc_btchip_send(b, len);
+#else
     oipc_ble_notify(b, len);
+#endif
 }
