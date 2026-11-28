@@ -8,8 +8,8 @@
 File names: openipixelcolor-<version>-<chip>-<w>x<h>.ota.bin (update file) and .bin (raw image), with -v<family>
 after the size where boards share chip and size (openipixelcolor-108-mvsilicon-32x32-v3.ota.bin,
 openipixelcolor-108-jieli-48x24.ufw). JieLi boards (firmware-jieli) have a .ufw update file and no raw image.
-Releases 106-107 named them openipixelcolor-<version>-family<f>-<w>x<h>.*, releases before boards had one file,
-openipixelcolor-<version>.ota.bin: the 32 x 32 panel, family 3.
+Releases up to 106 had one file, openipixelcolor-<version>.ota.bin: the 32 x 32 panel, family 3 (latest reads
+it too: the web page is published with the latest release's files when nothing new is released).
 """
 import datetime
 import json
@@ -74,11 +74,20 @@ def notes(version):
           "The web app picks the right file.")
 
 
+def release_file(version, b, present):
+    """the board's update file among a release's files, by today's name or the one file of releases up to 106"""
+    for f in (name(version, b), f"openipixelcolor-{version}.ota.bin" if b["family"] == 3 else None):
+        if f in present:
+            return f
+    return None
+
+
 def latest(fw_dir, out, tag_, release):
     version = tag_.lstrip("v").split("-")[0]
     present = set(os.listdir(fw_dir))
-    boards = [{**b, "file": name(version, b), "size": os.path.getsize(os.path.join(fw_dir, name(version, b)))}
-              for b in BOARDS if name(version, b) in present]
+    files = {b["family"]: release_file(version, b, present) for b in BOARDS}
+    boards = [{**b, "file": files[b["family"]], "size": os.path.getsize(os.path.join(fw_dir, files[b["family"]]))}
+              for b in BOARDS if files[b["family"]]]
     main = next((b for b in boards if b["family"] == 3), None)
     if not main:
         sys.exit("no update file for the 32 x 32 panel (family 3)")
