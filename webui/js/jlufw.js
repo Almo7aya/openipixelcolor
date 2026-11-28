@@ -47,8 +47,9 @@ export function ufwHeader(bytes) {
 }
 
 /**
- * What a .ufw holds: { chip, pid, app, tag } (app and tag null when the key doesn't open it), or null when
- * it isn't a .ufw. tag: { version, family, w, h } from openipixelcolor's text in the program.
+ * What a .ufw holds: { chip, pid, app, tag, area } (app, tag and area null when the key doesn't open it), or
+ * null when it isn't a .ufw. tag: { version, family, w, h } from openipixelcolor's text in the program; area:
+ * the length of the first flash image's program area (about what a panel that pulls the file reads).
  */
 export function readUfw(bytes, key) {
   const head = ufwHeader(bytes);
@@ -58,7 +59,7 @@ export function readUfw(bytes, key) {
   const fl = bytes.subarray(f.off, f.off + f.size);
   let pid = "";
   for (let i = 16; i < 32 && fl[i] !== 0xff && fl[i] !== 0; i++) pid += String.fromCharCode(fl[i]);
-  const out = { chip: head.chip, pid, app: null, tag: null };
+  const out = { chip: head.chip, pid, app: null, tag: null, area: null };
   if (key == null) return out;
   let bank = 0;
   for (let k = 0; k < 5; k++) {
@@ -70,6 +71,7 @@ export function readUfw(bytes, key) {
   if (bank + len > fl.length) return out;
   const area = sfc(fl.subarray(bank, bank + len), bank, bank, key);
   if (crc16(area) !== le16(info, 2)) return out;                // not this board's key
+  out.area = len;
   for (let o = 0x20; o < 0x120; o += 32) {
     const e = area.subarray(o, o + 32);
     if (e[12] === 0x82 && text(e.subarray(16)) === "app.bin") {

@@ -67,13 +67,14 @@ try { clocks = JSON.parse(fs.readFileSync(path.join(dir, "previews", "clocks.jso
 if (clocks.length !== count("CLOCKS") || clocks.some((r) => !Array.isArray(r) || r.length !== 4)) fail("previews/clocks.json doesn't match CLOCKS (4 versions a face)");
 for (const name of new Set(clocks.flat())) preview(name);
 
-/* the boards firmware.js knows before latest.json loads: the released ones of firmware/boards.json, in order */
+/* the boards firmware.js knows before latest.json loads: those of firmware/boards.json, in order */
 const fallback = fs.readFileSync(path.join(dir, "js", "firmware.js"), "utf8").match(/const FALLBACK_BOARDS = (\[[\s\S]*?\]);/);
-const released = JSON.parse(fs.readFileSync(path.join(dir, "..", "firmware", "boards.json"), "utf8")).boards.filter((b) => b.release !== false);
-const boardKey = (b) => JSON.stringify(["family", "chip", "panel", "models", "tested", "ids", "key", "pid"].map((k) => b[k] ?? null));
+const allBoards = JSON.parse(fs.readFileSync(path.join(dir, "..", "firmware", "boards.json"), "utf8")).boards;
+const boardKey = (b) => JSON.stringify(["family", "chip", "panel", "models", "tested", "ids", "key", "pid", "release", "update"]
+  .map((k) => b[k] ?? null));
 if (!fallback) fail("js/firmware.js: FALLBACK_BOARDS not found");
-else if (Function(`return ${fallback[1]}`)().map(boardKey).join() !== released.map(boardKey).join())
-  fail("js/firmware.js: FALLBACK_BOARDS doesn't match the released boards in firmware/boards.json");
+else if (Function(`return ${fallback[1]}`)().map(boardKey).join() !== allBoards.map(boardKey).join())
+  fail("js/firmware.js: FALLBACK_BOARDS doesn't match firmware/boards.json");
 
 if (bad) process.exit(1);
 console.log(`web UI: ${modules.length} modules compile and link, ${idSet.size} element ids, all lookups and files found`);

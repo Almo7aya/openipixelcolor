@@ -41,10 +41,14 @@ const setState = (s) => { panel.state = s; emit("state", s); };
 /* Every reply repeats the command it answers (bytes 2-3). The module delivers 16-byte replies twice, so a
    reply only counts for the request with the same command (and match(), when given); strays are ignored.
    A request finishes when its write has completed AND its reply has arrived. */
+const listeners = new Set();
+/* fn(bytes) for every notification, for an update the panel drives (pullota.js); returns the way to stop */
+export const onNotification = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 function onNotify(ev) {
   const dv = ev.target.value;
   const v = new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength));
   logReply(v);
+  for (const fn of listeners) try { fn(v); } catch (e) { /* a listener must never break the link */ }
   if (waiter && v.length >= 4 && (v[2] | (v[3] << 8)) === waiter.cmd && (!waiter.match || waiter.match(v))) waiter.take(v);
 }
 export function rawSend(bytes, timeout, match) {
@@ -67,12 +71,13 @@ export function rawSend(bytes, timeout, match) {
     } catch (e) { end(reject, e); }
   });
 }
-/* a packet that gets no reply (JieLi panels: "get ready to update", before jlota.js takes over) */
-export async function writePanel(bytes) {
+/* one write that gets no reply of its own (JieLi panels: "get ready to update", before jlota.js takes over;
+   the pieces of a file the panel pulls, pullota.js: quiet, not in the activity log) */
+export async function writePanel(bytes, quiet = false) {
   if (pretend) throw new Error(PRETEND_REFUSED);
   if (!panel.chWrite) throw new Error("Connect the panel first.");
   await panel.chWrite.writeValueWithResponse(bytes);
-  logPacket(bytes);
+  if (!quiet) logPacket(bytes);
 }
 /* queued: one request at a time */
 export function send(cmd, payload = [], timeout = 4000, match) {

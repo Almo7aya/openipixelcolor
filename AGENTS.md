@@ -68,6 +68,7 @@ python tools/wasm/build.py                 # webui/panel.wasm and panel-<w>x<h>.
 python3 -I firmware-jieli/fetch.py ~/jieli && python3 -I firmware-jieli/build.py   # the JieLi boards (Linux/WSL)
 node tools/ci/check_webui.js               # modules, imports, element ids, files
 node tools/ci/jlota_test.mjs               # the web app's JieLi update against a simulated panel
+node tools/ci/pullota_test.mjs             # the web app's update for the 192 x 32 (the panel pulls the file), the same way
 python webui/serve.py                      # the web app on localhost, with your local firmware build
 ```
 

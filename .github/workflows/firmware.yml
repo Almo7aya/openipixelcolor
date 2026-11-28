@@ -142,6 +142,11 @@ jobs:
       - name: JieLi update test
         run: node tools/ci/jlota_test.mjs
 
+      # the web app's update for panels that pull their file (webui/js/pullota.js, the 192 x 32) against a
+      # simulated panel
+      - name: Pull update test
+        run: node tools/ci/pullota_test.mjs
+
       # the panel preview runs the firmware's display code in the browser: built from this commit's sources,
       # once per drawing size
       - name: Build the panel preview (WebAssembly)

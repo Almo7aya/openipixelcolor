@@ -158,7 +158,10 @@ All four share the chip, the flash layout, the model key and JieLi's update sche
   image's program area, writes them to the bank that isn't running, checks it and restarts;
   `05 00 AA 55 01` means it worked. It checks the product ID (`TR2412R011`), the key and the CRCs, not who
   made the file. (From the app and the 29.12 program; how the Bluetooth chip turns the panel's UART frames
-  into these notifications is inferred.)
+  into these notifications is inferred.) The web app does the same in `webui/js/pullota.js` (boards.json
+  `"update": "pull"`), with a time limit the app doesn't have: some failures send no status, so after 25 s
+  without a request it stops and asks for the panel to be switched off and on. While the board isn't
+  released it installs only after the debug menu's "Allow installing unreleased boards".
 - **192 × 32:** two data lines per colour: PC0-PC2 for the top 16 rows, PC3-PC5 for the bottom 16, 16 row
   addresses. The stock firmware reads PB7 at start: held low, the chip's parallel port sends a row's bytes
   (one per column, the colour bits on its data lines D2-D7, which are PC0-PC5) with its write strobe on PA12 as

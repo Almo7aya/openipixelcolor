@@ -7,11 +7,12 @@ import { $, $$, el, on, emit, store, kb } from "./core.js";
 import { CMD, packet, u32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
          fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js";
 import { panel, rawSend, send, idle, reconnect, disconnect, refreshStatus, connect, supported,
-         checkAdvertisedIds, writePanel } from "./ble.js";
+         checkAdvertisedIds, writePanel, onNotification } from "./ble.js";
 import { size, sizeText } from "./size.js";
 import { toast, toastError } from "./toast.js";
 import { dialog, dlgButton, dlgFacts } from "./dialog.js";
 import { jlUpdate } from "./jlota.js";
+import { pullUpdate } from "./pullota.js";
 import { readUfw, ufwHeader } from "./jlufw.js";
 
 /* Boards: one build per firmware family (firmware/boards.json; latest.json lists them with their files).
@@ -21,8 +22,10 @@ import { readUfw, ufwHeader } from "./jlufw.js";
    advertisement must match too (ids, checked in the device list). A panel that runs openipixelcolor is its
    board already. Builds not tried on a real panel yet ask first (riskConfirm). The boards below are known
    even before latest.json is loaded or when the release has no file for them (a file can still be chosen):
-   the released boards of firmware/boards.json, in its order (tools/ci/check_webui.js compares them).
-   JieLi boards (chip "jieli") take a .ufw through JieLi's own update service (jlota.js). */
+   the boards of firmware/boards.json, in its order (tools/ci/check_webui.js compares them). JieLi boards
+   (chip "jieli") take a .ufw through JieLi's own update service (jlota.js), or the panel pulls it piece by
+   piece (update "pull", the 192 x 32: pullota.js). A board with release false is known (its files are told
+   apart), but nothing is installed on it unless the debug menu's switch for unreleased boards is on. */
 const FALLBACK_BOARDS = [
   { family: 3, chip: "mvsilicon", panel: "32x32", models: [0x81], tested: true },
   { family: 8, chip: "mvsilicon", panel: "32x32", models: [0x81], tested: false },
@@ -36,7 +39,11 @@ const FALLBACK_BOARDS = [
   { family: 17, chip: "jieli", panel: "32x16", models: [0x82], tested: false, ids: "0001/06", key: 0xdb62, pid: "TR2311R003" },
   { family: 18, chip: "jieli", panel: "96x16", models: [0x84], tested: false, ids: "0001/07", key: 0xdb62, pid: "TR2311R002" },
   { family: 23, chip: "jieli", panel: "48x24", models: [0x89], tested: false, ids: "0001/15", key: 0xdb62, pid: "TR2410R003" },
+  { family: 29, chip: "jieli", panel: "192x32", models: [0x8f], tested: false, ids: "0001/22", key: 0xdb62, pid: "TR2412R011",
+    release: false, update: "pull" },
 ];
+let unreleased = false;                               /* the debug menu's switch, for this page only */
+const released = (b) => b.release !== false || unreleased;
 const boards = () => {
   const list = latest && latest.boards ? [...latest.boards] : [];
   for (const b of FALLBACK_BOARDS) if (!list.some((x) => x.family === b.family)) list.push(b);
@@ -56,15 +63,16 @@ const familyName = (f) => (boardFor(f) ? boardName(boardFor(f)) : `stock ${f}.x`
 export const connectedBoard = () => (panel.chWrite ? panelBoard() : null);
 const fitsModel = (b) => !!b && (b.models || []).includes(panel.type);
 const canInstall = () => {
-  if (panel.custom) return true;
   const b = panelBoard();
+  if (b && !released(b)) return false;
+  if (panel.custom) return true;
   return fitsModel(b) && (!b.ids || panel.ids === b.ids);
 };
 /* a stock panel whose family other models share, not checked yet: the board to check it for ("other", stored
    by earlier versions of the page when the check found nothing, counts as not checked) */
 const idsToCheck = () => {
   const b = panel.custom ? null : panelBoard();
-  return fitsModel(b) && b.ids && panel.ids !== b.ids ? b : null;
+  return fitsModel(b) && released(b) && b.ids && panel.ids !== b.ids ? b : null;
 };
 const idsOf = (b) => { const [c, p] = b.ids.split("/"); return { cid: [Number(c.slice(0, 2)), Number(c.slice(2))], pid: Number(p) }; };
 /* Before installing on a board nobody has tried yet: what it is, the risk, and an explicit "I understand".
@@ -107,9 +115,10 @@ function fileFamily(raw) {
 /* what the page knows about the connected panel: size (when the model is known), model byte, versions */
 const panelInfo = () => ({
   size: size.known ? sizeText() : "", model: panel.type != null ? `0x${panel.type.toString(16).padStart(2, "0")}` : "",
-  firmware: panel.version, bt: panel.btVersion,
+  firmware: panel.version, bt: panel.btVersion, custom: panel.custom,   /* custom: openipixelcolor on an unreleased board */
 });
-const panelText = (p) => `${p.size || (p.model ? `Model ${p.model}, size unknown` : "Unknown model")}, stock firmware ${p.firmware}`;
+const firmwareText = (p) => (p.custom ? `openipixelcolor ${p.firmware}` : `stock firmware ${p.firmware}`);
+const panelText = (p) => `${p.size || (p.model ? `Model ${p.model}, size unknown` : "Unknown model")}, ${firmwareText(p)}`;
 /* a new issue from .github/ISSUE_TEMPLATE/new-panel.yml, with what the page knows about the panel filled in
    (the form's field ids are the query keys); nothing that identifies the panel or its owner */
 function reportLink(p) {
@@ -125,7 +134,8 @@ function notSupportedDialog(p, onClose) {
     icon: "warn",
     title: "This panel isn't supported yet",
     text: "We'd be happy to add support for it. Until then, installing is turned off to keep the panel safe.",
-    body: [dlgFacts([p.size ? ["Size", p.size] : ["Model", p.model || "Unknown"], ["Firmware", `Stock ${p.firmware}`]])],
+    body: [dlgFacts([p.size ? ["Size", p.size] : ["Model", p.model || "Unknown"],
+      ["Firmware", p.custom ? `openipixelcolor ${p.firmware}` : `Stock ${p.firmware}`]])],
     actions: [close, dlgButton("Report on GitHub", () => d.close(), { primary: true, href: reportLink(p), icon: "i-github" })],
     focus: close,
     onClose,
@@ -318,6 +328,18 @@ async function jlSend(ufw) {
   }
 }
 
+/* Boards whose panel pulls the .ufw piece by piece over the command service (update "pull", the 192 x 32:
+   pullota.js). It reads only one flash image's part of the file: progress against that program area. */
+async function pullSend(ufw, b) {
+  const prog = $("#fwProg"), r = readUfw(ufw, b.key), expect = (r && r.area ? r.area : 0) + 2048;
+  prog.hidden = false; prog.max = expect; prog.value = 0;
+  await pullUpdate({
+    file: ufw, expect, write: (bytes) => writePanel(bytes, true), listen: onNotification,
+    progress: (done, total) => { prog.max = total; prog.value = done; emit("install-progress", { done, total }); },
+    log: (m) => console.log(m),
+  });
+}
+
 /* keep the computer awake and warn before closing the page while installing */
 let wake = null;
 const stay = (e) => { e.preventDefault(); e.returnValue = ""; };
@@ -340,8 +362,13 @@ export async function runInstall(rounds) {
   if (!canInstall()) return { ok: false, error: `This panel isn't supported yet (${panelText(panelInfo())}). Nothing was installed.` };
   if (fw.family != null && panel.family != null && fw.family !== panel.family)
     return { ok: false, error: `This file is for another panel (${familyName(fw.family)}); this one is ${familyName(panel.family)}. Nothing was installed.` };
-  if (isJieli(panelBoard()) !== (fw.format === "ufw"))
-    return { ok: false, error: `This panel takes ${isJieli(panelBoard()) ? "a .ufw" : "an .ota.bin"} update file. Nothing was installed.` };
+  const board = panelBoard();
+  if (isJieli(board) !== (fw.format === "ufw"))
+    return { ok: false, error: `This panel takes ${isJieli(board) ? "a .ufw" : "an .ota.bin"} update file. Nothing was installed.` };
+  if (isJieli(board)) {                                /* its product ID, opened with its key, once more */
+    const u = readUfw(fw.data, board.key);
+    if (!u || u.pid !== board.pid || !u.app) return { ok: false, error: "This update file isn't for this panel. Nothing was installed." };
+  }
   panel.busy = true; panel.holdDevice = true;
   render();
   await guard(true);
@@ -355,8 +382,9 @@ export async function runInstall(rounds) {
       step("send", "active");
       log(round === 1 ? "Sending…" : "Installing again, with the new firmware receiving it…");
       sent = false; st.heard = false;
-      if (format === "ufw") await jlSend(data);
-      else await otaSend(data, st);
+      if (format !== "ufw") await otaSend(data, st);
+      else if (board.update === "pull") await pullSend(data, board);
+      else await jlSend(data);
       sent = true;
       step("send", "done"); step("restart", "active");
       log("Sent. The panel is installing and restarting…");
@@ -595,6 +623,10 @@ export const fwDebug = {
     if (lastDeviceId) store.del(`ids.${lastDeviceId}`);   /* the model check of the last panel, too */
     panel.ids = null;
   },
+  /* installing on boards that aren't released (boards.json release false): this page only, off at every load;
+     each install still asks with the untested-board warning */
+  allowUnreleased(onOff) { unreleased = !!onOff; disarm(); },
+  unreleasedAllowed: () => unreleased,
   /* the model check, for the first board that needs one */
   previewCheckIds(onClose) { checkIdsDialog(boards().find((b) => b.ids), onClose, true); },
 };
