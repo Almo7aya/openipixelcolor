@@ -60,10 +60,11 @@ const canInstall = () => {
   const b = panelBoard();
   return fitsModel(b) && (!b.ids || panel.ids === b.ids);
 };
-/* a stock panel whose family other models share, not checked yet: the board to check it for */
+/* a stock panel whose family other models share, not checked yet: the board to check it for ("other", stored
+   by earlier versions of the page when the check found nothing, counts as not checked) */
 const idsToCheck = () => {
   const b = panel.custom ? null : panelBoard();
-  return fitsModel(b) && b.ids && panel.ids !== b.ids && panel.ids !== "other" ? b : null;
+  return fitsModel(b) && b.ids && panel.ids !== b.ids ? b : null;
 };
 const idsOf = (b) => { const [c, p] = b.ids.split("/"); return { cid: [Number(c.slice(0, 2)), Number(c.slice(2))], pid: Number(p) }; };
 /* Before installing on a board nobody has tried yet: what it is, the risk, and an explicit "I understand".
@@ -149,8 +150,10 @@ function checkIdsDialog(b, onClose, preview = false) {
       if (preview) { toast("Preview only: the panel wasn't checked."); return; }
       const { cid, pid } = idsOf(b);
       checkAdvertisedIds(cid, pid).then((ok) => {
+        /* not picked: maybe not in the list, maybe the list was closed; asked again next time */
         if (ok) toast("This is the model the build is for. You can install it under Device.", { kind: "ok" });
-        else { store.set(`ids.${lastDeviceId}`, "other"); nopeShown = true; notSupportedDialog(info); }
+        else toast("The model wasn't checked. If your panel wasn't in the list, it's another model, which isn't supported yet.",
+          { title: "Not checked" });
       });
     }, { primary: true })],
     focus: later,
