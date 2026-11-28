@@ -250,7 +250,7 @@ const untestedTarget = () => {
   return b && !b.tested ? b : null;
 };
 function backToRelease() {
-  fw.source = "release"; fw.data = null; fw.version = latest ? latest.version : null;
+  fw.source = "release"; fw.data = null; fw.version = latest ? latest.version : null; fw.family = null; fw.format = "ota";
   $("#fwFacts").hidden = true; $("#fwBack").hidden = true;
   disarm(); render();
 }
@@ -631,7 +631,11 @@ export function initFirmware() {
   ready.then((l) => { if (l) showUpdate(); });
 
   on("connected", () => {
-    if (panel.device) lastDeviceId = panel.device.id;
+    if (panel.device) {
+      /* a file chosen for another panel isn't offered to this one (another firmware tells no board) */
+      if (lastDeviceId && panel.device.id !== lastDeviceId && fw.source === "file" && !panel.busy) backToRelease();
+      lastDeviceId = panel.device.id;
+    }
     render();
     ready.then(() => {
       render();
