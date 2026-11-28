@@ -24,6 +24,11 @@ int  oipc_btchip_own(const uint8_t *pkt, unsigned len);    /* the chip's own mes
 /* storage (port_app.c): settings, picture and text strip in the external flash */
 void oipc_storage_load(void);
 
+/* the start-up note (oipc_main.c): which part of the current step this start is in. The external flash's
+   parts (port_xflash.c): */
+enum { XF_PINS = 1, XF_OPEN, XF_ID, XF_STATUS };
+void oipc_diag_detail(unsigned detail);
+
 /* key on PB01 (port_sys.c), polled from the app task every few ms */
 void oipc_key_poll_hw(uint32_t now);
 int  oipc_key_event(void);                                 /* 0 none, 1 short press, 2 long press */

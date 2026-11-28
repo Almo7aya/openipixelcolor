@@ -1,21 +1,53 @@
 /* The external SPI flash of the 48 x 24 JieLi board (firmware/src/drv/xflash.h): SPI2 in the SDK's pin set
  * 'B' (clock on USB D+, data out on USB D-, data in on PA13, firmware-jieli/src/oipc_board.c) and chip select
- * on PB11, as the vendor firmware has it. Standard SPI NOR commands; the chip is found by its JEDEC id. */
+ * on PB11, as the vendor firmware has it. Standard SPI NOR commands; the chip is found by its JEDEC id.
+ *
+ * Single bytes go through the SPI's registers here rather than the SDK's spi_send_byte()/spi_recv_byte(),
+ * whose wait for the end of a byte can run for minutes when the SPI never finishes one: the first try on
+ * a 32 x 16 panel restarted (the 4 s watchdog) every time in this file's xflash_init(). Here a byte that
+ * hasn't finished after about a millisecond means there is no usable chip, and nothing more is sent. */
 #include <string.h>
 #include "system/includes.h"
 #include "asm/spi.h"
 #include "drv/xflash.h"
 #include "hal/timer.h"
+#include "oipc.h"
 
 #define CS_BIT   (1u << 11)                         /* PB11 */
 #define FLASH_SPI SPI2
+#define SPI_DIR_IN  (1u << 12)                      /* JL_SPI2->CON, as the SDK's cpu/br23/spi.c names them */
+#define SPI_PND_CLR (1u << 14)
+#define SPI_PND     (1u << 15)
+#define BYTE_POLLS  20000u                          /* a byte takes under 1 us at 12 MHz; this is ~1 ms */
 
-static uint8_t  found, st_init;
+static uint8_t  found, st_init, dead;               /* dead: a byte never finished */
 static uint32_t jedec, size;
 
 static inline void cs(int level) { if (level) JL_PORTB->OUT |= CS_BIT; else JL_PORTB->OUT &= ~CS_BIT; }
-static void tx(uint8_t b) { spi_send_byte(FLASH_SPI, b); }
-static uint8_t rx(void) { int err; return spi_recv_byte(FLASH_SPI, &err); }
+
+static int byte_done(void)
+{
+    for (unsigned n = 0; !dead && n < BYTE_POLLS; n++)
+        if (JL_SPI2->CON & SPI_PND) { JL_SPI2->CON |= SPI_PND_CLR; return 0; }
+    dead = 1;
+    return -1;
+}
+
+static void tx(uint8_t b)
+{
+    if (dead) return;
+    JL_SPI2->CON &= ~SPI_DIR_IN;
+    JL_SPI2->BUF = b;
+    byte_done();
+}
+
+static uint8_t rx(void)
+{
+    if (dead) return 0xFF;
+    JL_SPI2->CON |= SPI_DIR_IN;
+    JL_SPI2->BUF = 0xFF;
+    return byte_done() ? 0xFF : (uint8_t)JL_SPI2->BUF;
+}
 
 static void cmd_addr(uint8_t c, uint32_t a)
 {
@@ -34,32 +66,38 @@ static int wait_ready(uint32_t ms)
 {
     uint32_t t0 = millis();
     while (read_status() & 1u) {
-        if (millis() - t0 > ms) return -1;
+        if (dead || millis() - t0 > ms) return -1;
         if (ms > 20u) os_time_dly(1);
     }
-    return 0;
+    return dead ? -1 : 0;
 }
 
+/* each part notes itself first (oipc_main.c), so a start that dies here says where */
 int xflash_init(void)
 {
+    oipc_diag_detail(XF_PINS);
     gpio_set_pull_up(IO_PORTB_11, 0);
     gpio_set_pull_down(IO_PORTB_11, 0);
     gpio_set_die(IO_PORTB_11, 1);
     gpio_direction_output(IO_PORTB_11, 1);
+    oipc_diag_detail(XF_OPEN);
     if (spi_open(FLASH_SPI) != 0) return 0;
 
+    oipc_diag_detail(XF_ID);
     cs(0); tx(0x9F);
     uint8_t m = rx(), t = rx(), c = rx();
     cs(1);
     jedec = ((uint32_t)m << 16) | ((uint32_t)t << 8) | c;
-    if (m == 0x00 || m == 0xFF || c < 0x10 || c > 0x19) return 0;
+    if (dead || m == 0x00 || m == 0xFF || c < 0x10 || c > 0x19) return 0;
     size = 1u << c;
+    oipc_diag_detail(XF_STATUS);
     st_init = read_status();
     if (st_init & 0x3Cu) {                          /* block protection on: clear it */
         write_enable();
         cs(0); tx(0x01); tx(0x00); cs(1);
         wait_ready(50);
     }
+    if (dead) return 0;
     found = 1;
     return 1;
 }
