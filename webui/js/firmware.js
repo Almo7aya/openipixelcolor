@@ -422,6 +422,11 @@ function render() {
     status = panelBoard().tested ? "Stock firmware." : "Stock firmware. The build for this panel hasn't been tested yet.";
     label = `Install openipixelcolor ${latest.version}`;
   }
+  else if (panel.rescue) {                             /* a working firmware again is what it needs */
+    status = "The panel is in rescue mode. Install the firmware again to start it normally.";
+    label = newerVersion(latest.version, panel.version) ? `Update to ${latest.version}`
+      : newerVersion(panel.version, latest.version) ? `Install ${latest.version}` : `Reinstall ${latest.version}`;
+  }
   else if (newerVersion(latest.version, panel.version)) { status = `Update available: ${latest.version}.`; label = `Update to ${latest.version}`; }
   else if (newerVersion(panel.version, latest.version)) { status = "Newer than the latest release."; label = `Install ${latest.version}`; primary = false; }
   else { status = "Up to date."; label = `Reinstall ${latest.version}`; primary = false; }
