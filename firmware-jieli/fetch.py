@@ -58,5 +58,6 @@ def sdk(dest):
 
 if __name__ == "__main__":
     base = os.path.abspath(sys.argv[1])
+    os.makedirs(base, exist_ok=True)                 # the download lands next to the toolchain's folder
     toolchain(os.path.join(base, "toolchain"))
     sdk(os.path.join(base, "fw-AC63_BT_SDK"))
