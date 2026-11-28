@@ -7,8 +7,8 @@
  *    - families 3, 8, 13: 32 x 32, row address A-E on P1.8-12 (drv/display.c);
  *    - families 2, 4, 5, 7, 10, 16: 64 x 64, two RGB data triples, row address A-D from the LED controller
  *      and E on P1.12. Everything is drawn at 32 x 32 and shown at twice the size.
- *  - JieLi AC635N (firmware-jieli): families 17 (32 x 16), 18 (96 x 16), 23 (48 x 24), 29 (192 x 32),
- *    drawn at the panel's own size.
+ *  - JieLi AC635N (firmware-jieli): families 17 (32 x 16), 18 (96 x 16), 23 (48 x 24), 24 (64 x 32),
+ *    29 (192 x 32), drawn at the panel's own size.
  *
  * BOARD_W x BOARD_H is the drawing size (GFX_W x GFX_H, pictures, animation files, 0xF113). Everything the
  * panel draws by itself (effects, clock faces, text, screens) is laid out for it at build time.
@@ -20,7 +20,8 @@
 #define BOARD_FAMILY 3
 #endif
 
-#define BOARD_JIELI        (BOARD_FAMILY == 17 || BOARD_FAMILY == 18 || BOARD_FAMILY == 23 || BOARD_FAMILY == 29)
+#define BOARD_JIELI        (BOARD_FAMILY == 17 || BOARD_FAMILY == 18 || BOARD_FAMILY == 23 || BOARD_FAMILY == 24 || \
+                            BOARD_FAMILY == 29)
 
 #if BOARD_FAMILY == 3 || BOARD_FAMILY == 8 || BOARD_FAMILY == 13
 #define BOARD_ID           1        /* 32 x 32, row address by GPIO (the P2064AF2 board and its siblings) */
@@ -44,6 +45,12 @@
 #define BOARD_PANEL_W      48
 #define BOARD_PANEL_H      24
 #define BOARD_DEVICE_TYPE  0x89u
+#define BOARD_ORIENT_DEFAULT 0u
+#elif BOARD_FAMILY == 24
+#define BOARD_ID           7        /* 64 x 32, JieLi AC635N, TR2410R004 */
+#define BOARD_PANEL_W      64
+#define BOARD_PANEL_H      32
+#define BOARD_DEVICE_TYPE  0x8Au
 #define BOARD_ORIENT_DEFAULT 0u
 #elif BOARD_FAMILY == 17
 #define BOARD_ID           4        /* 32 x 16 flexible strip, JieLi AC635N, TR2311R003 */

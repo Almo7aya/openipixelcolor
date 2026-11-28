@@ -12,7 +12,7 @@ listed at the end; facts from other projects are described in our own words, no 
 |---|---|---|---|
 | MVSilicon P2064AF2 (NDS32) | 32 × 32 (this project) | the chip's own 2 MiB flash | none: no programming port, so a build that can't take updates stays |
 | JieLi AC6951C (BR23 family) | a 16 × 32 and a 32 × 16 panel; probably also the 32-wide board mapped in iPixel-CFW #3 | probably an external SPI flash chip (ZBIT ZB25VQ32, 4 MiB) | the flash chip can be read and written with a clip (below) |
-| JieLi AC635N | 48 × 24 (firmware 23.x), the flexible 32 × 16 (17.x), 96 × 16 (18.x) and 192 × 32 (29.x); updated through JieLi's library (below) | the chip's 1 MiB flash, in two program banks | JieLi's USB download mode (needs JieLi's USB updater); the second bank may let a failed update fall back (not verified) |
+| JieLi AC635N | 48 × 24 (firmware 23.x), 64 × 32 (24.x), the flexible 32 × 16 (17.x), 96 × 16 (18.x) and 192 × 32 (29.x); updated through JieLi's library (below) | the chip's 1 MiB flash, in two program banks | JieLi's USB download mode (needs JieLi's USB updater); the second bank may let a failed update fall back (not verified) |
 
 The model byte names the size, not the board: two panels of the same size may have different boards (see
 "MECHA" models below). That is why the web app goes by the stock firmware's family (its major version) as well
@@ -146,6 +146,9 @@ All four share the chip, the flash layout, the model key and JieLi's update sche
   piece by piece (`0xE8`, `0xE5`) and writes it to its other bank, the result (`0xE6`) and a restart (`0xE7`).
   The iPixel Color app first sends `04 00 02 C0` on the panel's own command service. `webui/js/jlota.js`
   does the same.
+- **64 × 32** (24.11, `TR2410R004`, IDs `0001` / `16`): Bluetooth and JieLi's update service on the AC635N, as on
+  the 48 × 24; the LEDs as on the 192 × 32 below (two data lines per colour, PB7 read once at start chooses the
+  parallel port when low), 64 columns.
 - **32 × 16 and 96 × 16:** the same pins as the 48 × 24, 16 rows at addresses 0-15. The stock firmware uses
   eight bit planes, the lower four lit only while the next row's data is being shifted in.
 - **192 × 32, Bluetooth and updates:** this board's AC635N doesn't run Bluetooth: a separate Bluetooth chip

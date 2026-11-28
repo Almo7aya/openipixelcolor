@@ -4,10 +4,10 @@
  * latch PA2, output enable PA3 (high = dark), a row address on port A. They differ in:
  *  - 48 x 24: one data line per colour (PC0-2), clock PA5, address A-E on PA6-10 (rows 16-23 at 24-31);
  *  - 32 x 16, 96 x 16: the same, 16 rows;
- *  - 192 x 32: two data lines per colour (PC0-2 the top 16 rows, PC3-5 the bottom 16), 16 addresses. The
- *    vendor firmware drives it one of two ways, chosen by PB7 at start: held low, the parallel port (PAP)
- *    sends the bytes with its write strobe on PA12 as the clock and the address is on PA5-8; else the CPU
- *    clocks PA5 and the address is on PA6-10.
+ *  - 64 x 32, 192 x 32: two data lines per colour (PC0-2 the top 16 rows, PC3-5 the bottom 16), 16
+ *    addresses. The vendor firmware drives them one of two ways, chosen by PB7 at start: held low, the
+ *    parallel port (PAP) sends the bytes with its write strobe on PA12 as the clock and the address is on
+ *    PA5-8; else the CPU clocks PA5 and the address is on PA6-10.
  *
  * display_show() turns each picture (turned as set, gamma) into what goes on port C: a byte for every column
  * of every row of every bit plane, in shift order (the rightmost column first). A timer interrupt shows one
@@ -22,13 +22,14 @@
 #include "drv/display.h"
 #include "app/board.h"
 #include "oipc.h"
-#if BOARD_FAMILY == 29
+#define PAP_BOARD (BOARD_FAMILY == 24 || BOARD_FAMILY == 29)   /* two data lines per colour, maybe the PAP */
+#if PAP_BOARD
 #include "asm/pap.h"
 #endif
 
 #define W  BOARD_PANEL_W
 #define H  BOARD_PANEL_H
-#if BOARD_FAMILY == 29
+#if PAP_BOARD
 #define DUAL 1u                                     /* rows y and y + 16 at once */
 #else
 #define DUAL 0u
@@ -90,7 +91,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     unsigned r = row, p = plane;
     JL_PORTA->OUT |= PIN_OE;                        /* dark while changing rows */
     uint32_t a = (JL_PORTA->OUT & ~(addr_mask | PIN_CLK | PIN_LAT)) | addr_bits[r];
-#if BOARD_FAMILY == 29
+#if PAP_BOARD
     if (use_pap) {                                  /* this row went out while the last one was lit */
         for (unsigned n = 0; pap_sent && n < 20000u && !(JL_PAP->CON & (1u << 7)); n++) { }   /* ~45 us */
         JL_PAP->CON |= 1u << 6;
@@ -133,7 +134,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
 
     JL_PORTA->OUT = a & ~PIN_OE;                    /* light the row */
     JL_TIMER0->CON |= TMR_RUN;
-#if BOARD_FAMILY == 29
+#if PAP_BOARD
     if (use_pap) {                                  /* send the next row while this one is lit */
         JL_PAP->ADR = (uint32_t)pbuf[showing][p][r];
         JL_PAP->CNT = W;
@@ -161,7 +162,7 @@ static void out_pin(unsigned io, int value)
     gpio_direction_output(io, value);
 }
 
-#if BOARD_FAMILY == 29
+#if PAP_BOARD
 /* PB7 held low (by the board) most of 20 reads: the parallel-port wiring, as the vendor firmware decides */
 static int pap_wired(void)
 {
@@ -183,7 +184,7 @@ void display_init(void)
     out_pin(IO_PORTA_03, 1);                        /* output enable first: dark */
     out_pin(IO_PORTA_02, 0);
     unsigned shift = 6u, bits = 5u;
-#if BOARD_FAMILY == 29
+#if PAP_BOARD
     use_pap = (uint8_t)pap_wired();
     if (use_pap) {
         shift = 5u; bits = 4u;

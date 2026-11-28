@@ -16,7 +16,9 @@
       "board": "tr2311r002", "ids": "0001/07", "key": 56162, "pid": "TR2311R002" },
     { "family": 23, "chip": "jieli",     "panel": "48x24",  "models": [137],    "tested": false,
       "board": "tr2410r003", "ids": "0001/15", "key": 56162, "pid": "TR2410R003" },
+    { "family": 24, "chip": "jieli",     "panel": "64x32",  "models": [138],    "tested": false,
+      "board": "tr2410r004", "ids": "0001/16", "key": 56162, "pid": "TR2410R004" },
     { "family": 29, "chip": "jieli",     "panel": "192x32", "models": [143],    "tested": false,
-      "board": "tr2412r011", "ids": "0001/22", "key": 56162, "pid": "TR2412R011", "release": false, "update": "pull" }
+      "board": "tr2412r011", "ids": "0001/22", "key": 56162, "pid": "TR2412R011", "update": "pull" }
   ]
 }

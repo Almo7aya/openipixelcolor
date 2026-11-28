@@ -39,8 +39,9 @@ const FALLBACK_BOARDS = [
   { family: 17, chip: "jieli", panel: "32x16", models: [0x82], tested: false, ids: "0001/06", key: 0xdb62, pid: "TR2311R003" },
   { family: 18, chip: "jieli", panel: "96x16", models: [0x84], tested: false, ids: "0001/07", key: 0xdb62, pid: "TR2311R002" },
   { family: 23, chip: "jieli", panel: "48x24", models: [0x89], tested: false, ids: "0001/15", key: 0xdb62, pid: "TR2410R003" },
+  { family: 24, chip: "jieli", panel: "64x32", models: [0x8a], tested: false, ids: "0001/16", key: 0xdb62, pid: "TR2410R004" },
   { family: 29, chip: "jieli", panel: "192x32", models: [0x8f], tested: false, ids: "0001/22", key: 0xdb62, pid: "TR2412R011",
-    release: false, update: "pull" },
+    update: "pull" },
 ];
 let unreleased = false;                               /* the debug menu's switch, for this page only */
 const released = (b) => b.release !== false || unreleased;

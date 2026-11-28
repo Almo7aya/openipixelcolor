@@ -1,7 +1,7 @@
 # openipixelcolor for JieLi panels
 
-openipixelcolor for iPixel Color panels built on a JieLi Bluetooth chip (AC635N): the 48 × 24 panel and the
-flexible 32 × 16, 96 × 16 and 192 × 32 panels. **Built, not tried on a real panel yet**: see
+openipixelcolor for iPixel Color panels built on a JieLi Bluetooth chip (AC635N): the 48 × 24 and 64 × 32
+panels and the flexible 32 × 16, 96 × 16 and 192 × 32 panels. **Built, not tried on a real panel yet**: see
 [Trying it](#trying-it-on-a-panel).
 
 The app is the same as on the other boards ([`../firmware/src/app`](../firmware/src/app): effects, clock faces,
@@ -14,11 +14,11 @@ expects from a panel.
 | LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers; untested |
 | Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Untested |
 | The 192 × 32's link to its separate Bluetooth chip, and the update through it | `src/port_btchip.c` | Untested |
-| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Untested; the same chip wiring is assumed on all four |
+| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Untested; the same chip wiring is assumed on all five |
 | Key (PB01), crash count, rescue mode | `src/port_sys.c`, `src/oipc_main.c` | Untested; PB01 is the 48 × 24's key, assumed on the others |
 | Build with JieLi's SDK and toolchain | `build.py`, `fetch.py`, `sdk.patch` | Done; the CI builds it |
-| Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 17.16, 18.21 and 29.12 files byte for byte |
-| Installing from the web app (JieLi's update service) | `../webui/js/jlota.js` | Done; tested against a simulated panel (`../tools/ci/jlota_test.mjs`) |
+| Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 24.11, 17.16, 18.21 and 29.12 files byte for byte |
+| Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | Done; tested against simulated panels (`../tools/ci/jlota_test.mjs`, `pullota_test.mjs`) |
 
 ## Boards
 
@@ -35,14 +35,15 @@ expects from a panel.
 | `tr2311r003` | 32 × 16 (sold as 16 × 32) | JieLi AC635N, 1 MiB flash | 17.x (CID 0001, PID 06) | one data line per colour, 16 rows |
 | `tr2311r002` | 96 × 16 (sold as 16 × 96) | JieLi AC635N, 1 MiB flash | 18.x (CID 0001, PID 07) | one data line per colour, 16 rows |
 | `tr2410r003` | 48 × 24 | JieLi AC635N, 1 MiB flash | 23.x (CID 0001, PID 15) | one data line per colour, 24 rows |
+| `tr2410r004` | 64 × 32 (sold as 32 × 64) | JieLi AC635N, 1 MiB flash | 24.x (CID 0001, PID 16) | two per colour, 16 row addresses; parallel port or CPU clock (PB7) |
 | `tr2412r011` | 192 × 32 (sold as 32 × 192) | JieLi AC635N, 1 MiB flash | 29.x (CID 0001, PID 22) | two per colour, 16 row addresses; parallel port or CPU clock (PB7) |
 
 Other models share some of these firmware families (17.06, 18.17 and 29.08 are other boards): the web app only
 offers a build to a panel whose IDs match.
 
-**The 192 × 32 isn't released yet** (`release: false` in `../firmware/boards.json`: not published, not offered
-by the web app) until someone has tried it. Its Bluetooth is a separate chip, which the build talks to as the
-stock firmware does ([below](#the-192--32s-bluetooth-chip)). It also has less memory to spare than the others:
+**The 192 × 32's Bluetooth is a separate chip**, which the build talks to as the stock firmware does
+([below](#the-192--32s-bluetooth-chip)); the web app installs through it the way the iPixel Color app does (the
+panel asks for the file piece by piece). It also has less memory to spare than the others:
 the six effects that keep a grid of the whole panel (fire, life, ripples, sand, ants, maze) are left out on it
 (`BOARD_FX_RAM` in `../firmware/src/app/board.h`).
 

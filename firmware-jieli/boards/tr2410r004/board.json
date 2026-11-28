@@ -1,0 +1,32 @@
+{
+  "about": "iPixel Color 64 x 32 panel (sold as 32 x 64), stock firmware family 24 (CID 0001, PID 16), JieLi AC635N with 1 MiB flash. Layout and keys read from the vendor's update file 24.11. key_check.bin, wp_flash.bin, blimit.bin and isd_config.ini come from that file too: they are made by JieLi's packing tool for this model and hold no program code.",
+  "chip": "AC635N",
+  "panel": "64x32",
+  "family": 24,
+  "key": "0xDB62",
+  "uboot_key": "0x84CF",
+  "entry": "0x1E00120",
+  "vid": "0.01",
+  "pid": "TR2410R004",
+  "size_for_burner": "0x220",
+  "fs_version": 2,
+  "header_res": "0xA4",
+  "header_opt": 1,
+  "ufw_w3": 4,
+  "ufw_w4": "0x200",
+  "vm_tag": "0x2000",
+  "variants": [
+    {"type": 0, "name": "flash.bin", "sector": "0x100", "flash": "0xFFF00", "header_align": 1,
+     "bank2": "0x7F820", "key_mac": ["0xFFF00", "0x100"], "dir_crc": "0xFFFF",
+     "vm": ["0xFCF00", "0x2000"], "prct": ["0x0", "0xFCF00"], "btif": ["0xFEF00", "0x1000"]},
+    {"type": 32, "name": "flash2.bin", "sector": "0x1000", "flash": "0xFF000", "header_align": 16,
+     "bank2": "0x7F020", "key_mac": ["0xFF000", "0x1000"], "dir_crc": "0xFFFF",
+     "vm": ["0xFC000", "0x2000"], "prct": ["0x0", "0xFC000"], "btif": ["0xFE000", "0x1000"]},
+    {"type": 33, "name": "flash3.bin", "sector": "0x1000", "flash": "0xFF000", "header_align": 16,
+     "bank2": "0x7F020", "key_mac": ["0xFF000", "0x1000"], "dir_crc": "0x00FF",
+     "vm": ["0xFD000", "0x1000"], "prct": ["0x1000", "0xFC000"], "btif": ["0xFE000", "0x1000"]},
+    {"type": 34, "name": "flash4.bin", "sector": "0x100", "flash": "0xFFF00", "header_align": 1,
+     "bank2": "0x7F820", "key_mac": ["0xFFF00", "0x100"], "dir_crc": "0x00FF",
+     "vm": ["0xFDF00", "0x1000"], "prct": ["0x1000", "0xFCF00"], "btif": ["0xFEF00", "0x1000"]}
+  ]
+}

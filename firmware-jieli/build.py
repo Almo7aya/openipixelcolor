@@ -33,7 +33,7 @@ SDK_COMMIT = "fdc018de81629e21e594d677cf05f87d288be0f0"
 BOARD_DIR = "apps/spp_and_le/board/br23"            # AC635N
 UP = "../../../.."                                    # from BOARD_DIR to the SDK root (the Makefile's ROOT_PREFIX)
 REPLACED = [f"{UP}/apps/spp_and_le/examples/trans_data/ble_trans.c"]
-EXTRA = {29: [f"{UP}/cpu/br23/pap.c"]}               # SDK drivers a board needs that the example doesn't build
+EXTRA = {24: [f"{UP}/cpu/br23/pap.c"], 29: [f"{UP}/cpu/br23/pap.c"]}               # SDK drivers a board needs that the example doesn't build
 # the 192 x 32's Bluetooth is a separate chip (src/port_btchip.c): the SDK's own stack isn't started (sdk.patch),
 # and JieLi's UART update (apps/common/update/uart_update.c, slave) is built in for the chip to hand over to
 BOARD_DEFINES = {29: ["-DOIPC_NO_BT_STACK", "-DUSER_UART_UPDATE_ENABLE=1"]}

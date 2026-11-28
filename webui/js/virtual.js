@@ -15,7 +15,7 @@ import OPA from "./create/anim-codec.js";
 
 /* the drawing sizes tools/wasm/build.py builds the panel code for */
 const WASM = { "32x32": "panel.wasm", "32x16": "panel-32x16.wasm", "96x16": "panel-96x16.wasm",
-               "48x24": "panel-48x24.wasm", "192x32": "panel-192x32.wasm" };
+               "48x24": "panel-48x24.wasm", "64x32": "panel-64x32.wasm", "192x32": "panel-192x32.wasm" };
 const sizeKey = () => `${size.w}x${size.h}`;
 export const previewable = () => sizeKey() in WASM;
 
