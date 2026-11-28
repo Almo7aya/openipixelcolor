@@ -7,7 +7,7 @@
  *           notified on FA03 (port_link.c)
  *   0xAE00  JieLi's update service (RCSP): AE01 / AE02, handled by the SDK (le_gatt_server.c)
  *
- * The advertisement carries the name ("LED_BLE_" and the last three bytes of the address) and the service
+ * The advertisement carries the name ("LED_BLE_" and the last four bytes of the address) and the service
  * 0x00FA, so the web app finds the panel as it finds stock ones.
  *
  * Not on the 192 x 32: its Bluetooth is a separate chip (port_btchip.c) and the SDK's stack isn't started, so
@@ -186,6 +186,16 @@ int oipc_ble_connected(void) { return con_handle != 0; }
 static const char jl_tag[] = { 0xd6, 0x05, 0x08, 0x00, 'J', 'L', 'A', 'I', 'S', 'D', 'K' };   /* JieLi's app finds it */
 #endif
 
+/* The stock firmware's manufacturer data (company 0x5254): 00 72, the IDs the iPixel Color app picks update files
+   by (CID 0001, PID), then on some models a byte we don't know and the model byte (seen on real panels, issue #1) */
+#if BOARD_FAMILY == 17
+static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x01, 0x06, 0x00, 0x82 };
+#elif BOARD_FAMILY == 18
+static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x01, 0x07, 0x02, 0x84 };
+#else                                               /* 23 (the 192 x 32's Bluetooth chip advertises by itself) */
+static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x01, 0x0f };
+#endif
+
 static void adv_setup(void)
 {
     u8 off = 0;
@@ -195,7 +205,8 @@ static void adv_setup(void)
     adv_config.adv_data_len = off;
     adv_config.adv_data = adv_data;
 
-    off = 0;
+    off = 0;                                        /* the scan response: no room left in the advertisement */
+    off += make_eir_packet_data(&rsp_data[off], off, HCI_EIR_DATATYPE_MANUFACTURER_SPECIFIC_DATA, (void *)vendor_ids, sizeof vendor_ids);
 #if RCSP_BTMATE_EN
     off += make_eir_packet_data(&rsp_data[off], off, HCI_EIR_DATATYPE_MANUFACTURER_SPECIFIC_DATA, (void *)jl_tag, sizeof jl_tag);
 #endif
@@ -221,12 +232,12 @@ void bt_ble_init(void)
     static const char hex[] = "0123456789ABCDEF";
     u8 mac[6] = {0};
     le_controller_get_mac(mac);
-    memcpy(ble_name, "LED_BLE_", 8);
-    for (unsigned i = 0; i < 3u; i++) {
-        ble_name[8 + 2 * i] = hex[mac[2 - i] >> 4];
-        ble_name[9 + 2 * i] = hex[mac[2 - i] & 15u];
+    memcpy(ble_name, "LED_BLE_", 8);               /* + the address's last four bytes, as stock: LED_BLE_01E5616F */
+    for (unsigned i = 0; i < 4u; i++) {
+        ble_name[8 + 2 * i] = hex[mac[3 - i] >> 4];
+        ble_name[9 + 2 * i] = hex[mac[3 - i] & 15u];
     }
-    ble_name[14] = 0;
+    ble_name[16] = 0;
     ble_comm_set_config_name(ble_name, 0);
     con_handle = 0;
     ble_gatt_server_set_profile(profile, sizeof profile);
