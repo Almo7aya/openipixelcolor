@@ -2,13 +2,13 @@
 // the panel's own flash, 127 on the extra memory chip with openipixelcolor 104 and later), each animation
 // with a moving preview, playing and deleting; then the memory, area by area (fixed by the firmware:
 // firmware/src/drv/iflash.c, app/anim.h, app/settings.c).
-import { $, el, on, kb, holdToConfirm } from "../core.js?v=286da90";
-import { CMD } from "../protocol.js?v=286da90";
-import { panel, send, act } from "../ble.js?v=286da90";
-import { libraryState, libraryPreparing, refreshLibrary, deleteAnimation, ready } from "../library.js?v=286da90";
-import { previewInto } from "../animpreview.js?v=286da90";
-import { READBACK_LEVEL } from "../readback.js?v=286da90";
-import { latest, connectedBoard } from "../firmware.js?v=286da90";
+import { $, el, on, kb, holdToConfirm } from "../core.js?v=79de4ee";
+import { CMD } from "../protocol.js?v=79de4ee";
+import { panel, send, act } from "../ble.js?v=79de4ee";
+import { libraryState, libraryPreparing, refreshLibrary, deleteAnimation, ready } from "../library.js?v=79de4ee";
+import { previewInto } from "../animpreview.js?v=79de4ee";
+import { READBACK_LEVEL } from "../readback.js?v=79de4ee";
+import { latest, connectedBoard } from "../firmware.js?v=79de4ee";
 
 const K = 1024;
 /* the panel's own flash, in address order; `used` is filled in where it is known */
