@@ -447,7 +447,7 @@ async function onInstall() {
     if (!v) { log("The panel didn't answer. Nothing was installed.", true); return; }
     const risky = untestedTarget();
     if (risky) {                                       /* the warning is the confirmation */
-      if (!(await riskConfirm(risky, null, fw.family != null))) return;
+      if (!(await riskConfirm(risky, null, fw.version != null))) return;
     } else {
       const now = fwVersionOf(v);
       $("#fwConfirm").textContent = `${now.custom ? now.text : `Stock ${now.text}`} → ${fw.version || "this file"}. Keep the panel on and nearby.`;
