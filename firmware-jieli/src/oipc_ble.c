@@ -150,6 +150,7 @@ static int ble_event(int event, u8 *packet, u16 size, u8 *ext_param)
     case GATT_COMM_EVENT_DISCONNECT_COMPLETE:
         if (con_handle == little_endian_read_16(packet, 0)) con_handle = 0;
         oipc_link_reset();
+        oipc_update_ended();                        /* an update can't go on without the link */
         break;
     default:
         break;

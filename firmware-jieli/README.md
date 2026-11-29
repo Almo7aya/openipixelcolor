@@ -11,14 +11,14 @@ expects from a panel.
 
 | Part | Where | State |
 |---|---|---|
-| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers; untested |
-| Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Untested |
+| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers. 48 × 24: right. 32 × 16: garbled up to 110; from 111 scanned row by row like its stock firmware, not tried yet |
+| Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Works on the 32 × 16 and the 48 × 24 |
 | The 192 × 32's link to its separate Bluetooth chip, and the update through it | `src/port_btchip.c` | Untested |
-| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Untested; the same chip wiring is assumed on all five |
-| Key (PB01), crash count, rescue mode | `src/port_sys.c`, `src/oipc_main.c` | Untested; PB01 is the 48 × 24's key, assumed on the others |
+| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | The 32 × 16 has none (opening its SPI hangs; from 111 that is remembered, and its settings go into JieLi's settings store); 48 × 24 not confirmed yet |
+| Key (PB01), crash count, rescue mode, start-up notes | `src/port_sys.c`, `src/oipc_main.c` | Rescue mode and the notes work on the 32 × 16; the key is untested |
 | Build with JieLi's SDK and toolchain | `build.py`, `fetch.py`, `sdk.patch` | Done; the CI builds it |
 | Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 24.11, 17.16, 18.21 and 29.12 files byte for byte |
-| Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | Done; tested against simulated panels (`../tools/ci/jlota_test.mjs`, `pullota_test.mjs`) |
+| Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | From the stock firmware: works on the 32 × 16 and 48 × 24. From openipixelcolor: works on the 32 × 16, failed on the 48 × 24 up to 110 (the app kept drawing and writing flash during updates; 111 pauses it) |
 
 ## Boards
 
@@ -61,7 +61,8 @@ Each build also prints how much RAM is left for JieLi's system and Bluetooth (he
 
 Neither the toolchain nor the SDK is part of this repository. `build.py` works in the SDK's folder: it applies
 `sdk.patch` (two update banks, JieLi's update service on, the debug UART and the SDK's key handling off, the CPU
-at 96 MHz, and two switches only the 192 × 32 turns on: below), links this repository in as `apps/oipc`, and
+at 96 MHz, the update service telling the app while an update runs, and two switches only the 192 × 32 turns
+on: below), links this repository in as `apps/oipc`, and
 runs the SDK's own Makefile for the AC635N ("br23") with the source list changed: the SDK example's Bluetooth
 server is replaced by `src/oipc_ble.c`, and the app and `src/` are added. Then it packs `app.bin` into a `.ufw`
 with the board's profile and checks the result.
@@ -96,7 +97,11 @@ crash the web app shows it in the activity log as "an earlier crash was at 0x…
 report: the first two digits are the step the start had reached, the next two which part of it (or how long
 the display had been running), the last four why the chip restarted. A start after one that died finding the
 external flash or starting the display leaves that part out, so the panel can still be reached (without
-saved settings and animations, or without a picture); the start after a good one tries everything again. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
+animations, or without a picture); the start after a good one tries everything again, except the external
+flash, which that firmware version then leaves out for good.
+
+While an update is being installed the panel goes dark and the app pauses (no drawing, no flash writes);
+if the update stops arriving for 20 s, or the connection ends, it carries on. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
 file**, and the iPixel Color app may offer its own update. If the panel doesn't start at all, it needs JieLi's
 USB updater and the vendor's firmware.
 

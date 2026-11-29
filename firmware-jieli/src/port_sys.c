@@ -35,14 +35,25 @@ void kprintf(const char *fmt, ...) { (void)fmt; }
 int iflash_write(uint32_t addr, const void *src, uint32_t len)   { (void)addr; (void)src; (void)len; return -1; }
 int iflash_program(uint32_t addr, const void *src, uint32_t len) { (void)addr; (void)src; (void)len; return -1; }
 
-/* ---- updates: JieLi's own (RCSP, on the Bluetooth service AE00), not the 0xC000 commands ------ */
-static uint8_t rcsp_running;
+/* ---- updates: JieLi's own (RCSP, on the Bluetooth service AE00), not the 0xC000 commands ------
+ * The SDK's update handlers (rcsp_user_update.c, through sdk.patch) call oipc_update_started() for every
+ * update command and every block of the file. An update counts as running until 20 s pass without either
+ * (one that was given up) or the link ends (oipc_ble.c); a finished one restarts the panel. Up to 109
+ * nothing called it, so the app kept drawing and writing to both flashes during updates. */
+#define UPDATE_IDLE_MS 20000u
+static volatile uint8_t rcsp_running;
+static volatile uint32_t rcsp_last;
 
-void oipc_update_started(void) { rcsp_running = 1; }
+void oipc_update_started(void) { rcsp_last = millis(); rcsp_running = 1; }
+void oipc_update_ended(void)   { rcsp_running = 0; }
 
 int ota_begin(uint8_t count, uint32_t crc_encoded, uint32_t size) { (void)count; (void)crc_encoded; (void)size; return OTA_FAIL; }
 int ota_chunk(const uint8_t *pkt, uint32_t pkt_len) { (void)pkt; (void)pkt_len; return OTA_FAIL; }
-int ota_active(void) { return rcsp_running; }
+int ota_active(void)
+{
+    if (rcsp_running && millis() - rcsp_last > UPDATE_IDLE_MS) rcsp_running = 0;
+    return rcsp_running;
+}
 void ota_abort(void) {}
 void ota_progress(uint32_t *done, uint32_t *total) { *done = 0; *total = 0; }
 

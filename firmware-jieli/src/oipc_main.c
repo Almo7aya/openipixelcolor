@@ -16,7 +16,14 @@
  *
  * A start after one that died finding the external flash, or starting the display, leaves that part out
  * (and the parts the starts before it left out), so the panel still runs, without storage or picture,
- * and can be reached. Reaching 10 s clears it: the next start tries everything again. */
+ * and can be reached. Reaching 10 s clears it: the next start tries everything again. Except the external
+ * flash: a board where finding it killed a start has none that works (the 32 x 16 hangs opening its SPI),
+ * so that is kept (VM_NOFLASH) until another firmware version is installed. A note only counts for the
+ * firmware version that wrote it.
+ *
+ * While JieLi's update runs (ota_active(), port_sys.c) the task only answers packets: no drawing, the
+ * display stopped, no writes to the external flash or to JieLi's settings store, so nothing competes with
+ * the update for the flash or the CPU. */
 #include <string.h>
 #include "system/includes.h"
 #include "syscfg_id.h"
@@ -35,11 +42,12 @@
 #define CRASH_RESCUE_AT 3u
 #define STABLE_MS       10000u
 #define FRAME_MS        25u
-/* VM ids 1-49 are the app's; the SDK's demo board keeps its virtual clock in 47-49 (user_cfg_id.h) */
-#define VM_BOOTS        40u                         /* starts that haven't run 10 s yet */
-#define VM_DIAG         41u                         /* how far this start got */
+#define VM_BOOTS        OIPC_VM_BOOTS               /* starts that haven't run 10 s yet */
+#define VM_DIAG         OIPC_VM_DIAG                /* how far this start got */
+#define VM_NOFLASH      OIPC_VM_NOFLASH             /* this version found no usable external flash */
 #define BOOTS_MAGIC     0xC3u
 #define DIAG_MAGIC      0xD1u
+#define NOFLASH_MAGIC   0xF1u
 
 /* how far a start got: the step it was in (the last one written) */
 enum {
@@ -71,8 +79,9 @@ const char oipc_tag[] = "openipixelcolor " FW_VERSION_STR " " BOARD_TAG;
 static void note(unsigned step, unsigned detail)
 {
     g_step = (uint8_t)step;
-    uint8_t v[4] = { DIAG_MAGIC, g_step, (uint8_t)detail, step == STEP_DONE ? 0u : g_skip };
-    syscfg_write(VM_DIAG, v, 4);
+    uint8_t v[6] = { DIAG_MAGIC, g_step, (uint8_t)detail, step == STEP_DONE ? 0u : g_skip,
+                     (uint8_t)FW_VERSION, (uint8_t)(FW_VERSION >> 8) };
+    syscfg_write(VM_DIAG, v, 6);
 }
 
 static void diag_write(unsigned step)
@@ -85,35 +94,46 @@ void oipc_diag_detail(unsigned detail) { note(g_step, detail); }
 
 /* the earlier start's note: what to report (0xSSRRTTPP, or 0 if it reached 10 s or there is none) and which
    parts to leave out this time */
+static int this_version(const uint8_t *v) { return v[0] == (uint8_t)FW_VERSION && v[1] == (uint8_t)(FW_VERSION >> 8); }
+
 static void diag_read(void)
 {
-    uint8_t v[4] = {0};
-    if (syscfg_read(VM_DIAG, v, 4) != 4 || v[0] != DIAG_MAGIC || v[1] == 0 || v[1] >= STEP_RESCUE) return;
+    uint8_t f[3] = {0};
+    if (syscfg_read(VM_NOFLASH, f, 3) == 3 && f[0] == NOFLASH_MAGIC && this_version(f + 1)) g_skip = SKIP_STORAGE;
+
+    uint8_t v[6] = {0};
+    if (syscfg_read(VM_DIAG, v, 6) != 6 || v[0] != DIAG_MAGIC || !this_version(v + 4)) return;
+    if (v[1] == 0 || v[1] >= STEP_RESCUE) return;
     g_last_diag = (uint32_t)v[1] << 24 | (uint32_t)v[2] << 16 | (JL_RST->SRC & 0xFFu) << 8 | power_reset_src;
-    g_skip = (uint8_t)(v[3] | (v[1] == STEP_STORAGE ? SKIP_STORAGE : v[1] == STEP_DISPLAY ? SKIP_DISPLAY : 0u));
+    g_skip |= (uint8_t)(v[3] | (v[1] == STEP_STORAGE ? SKIP_STORAGE : v[1] == STEP_DISPLAY ? SKIP_DISPLAY : 0u));
+    if (v[1] == STEP_STORAGE) {                      /* remember it for this version */
+        uint8_t w[3] = { NOFLASH_MAGIC, (uint8_t)FW_VERSION, (uint8_t)(FW_VERSION >> 8) };
+        syscfg_write(VM_NOFLASH, w, 3);
+    }
 }
 
 unsigned fw_mode(void)          { return g_mode; }
 unsigned fw_crash_count(void)   { return g_crash; }
 unsigned fw_last_exc_type(void) { return g_last_diag ? DIAG_MAGIC : 0; }
 uint32_t fw_last_exc_ipc(void)  { return g_last_diag; }
-void     fw_prepare_reset(void)
-{
-    uint8_t v[2] = { BOOTS_MAGIC, 0 };
-    syscfg_write(VM_BOOTS, v, 2);
-    diag_write(STEP_DONE);
-}
-
+/* the count of starts that didn't reach 10 s, kept per firmware version: an update that began within 10 s
+   of a start (when the task writes nothing) doesn't count against the new version */
 static unsigned boots_read(void)
 {
-    uint8_t v[2] = {0};
-    return syscfg_read(VM_BOOTS, v, 2) == 2 && v[0] == BOOTS_MAGIC ? v[1] : 0;
+    uint8_t v[4] = {0};
+    return syscfg_read(VM_BOOTS, v, 4) == 4 && v[0] == BOOTS_MAGIC && this_version(v + 2) ? v[1] : 0;
 }
 
 static void boots_write(unsigned n)
 {
-    uint8_t v[2] = { BOOTS_MAGIC, (uint8_t)(n > 250u ? 250u : n) };
-    syscfg_write(VM_BOOTS, v, 2);
+    uint8_t v[4] = { BOOTS_MAGIC, (uint8_t)(n > 250u ? 250u : n), (uint8_t)FW_VERSION, (uint8_t)(FW_VERSION >> 8) };
+    syscfg_write(VM_BOOTS, v, 4);
+}
+
+void fw_prepare_reset(void)
+{
+    boots_write(0);
+    diag_write(STEP_DONE);
 }
 
 static void app_task(void *arg)
@@ -147,7 +167,7 @@ static void app_task(void *arg)
     diag_write(step);
 
     uint32_t next_frame = 0;
-    int stable = 0;                                 /* an update takes longer than 10 s: it never counts */
+    int stable = 0, updating = 0;
     for (;;) {
         uint32_t now = millis();
         const uint8_t *pkt;
@@ -155,17 +175,24 @@ static void app_task(void *arg)
         for (unsigned n = 0; n < 8u && (len = link_poll(&pkt)) != 0; n++) proto_handle(pkt, len);
         proto_tick();
 
+        if (ota_active() != updating) {             /* an update began or ended (or stopped arriving) */
+            updating = !updating;
+            if (updating) display_suspend();
+            else          display_resume();
+        }
+        if (updating) { os_time_dly(1); continue; }
+
         if (g_mode == FW_MODE_NORMAL) {
             oipc_key_poll_hw(now);
             int ev = oipc_key_event();
-            if (ev && !ota_active()) modes_key(ev == 1 ? MKEY_SHORT : MKEY_LONG, now);
+            if (ev) modes_key(ev == 1 ? MKEY_SHORT : MKEY_LONG, now);
             if ((int32_t)(now - next_frame) >= 0) {
                 next_frame = now + FRAME_MS;
                 modes_render(&fb, now);
                 display_show(fb);
                 if (step == STEP_FIRST_FRAME) diag_write(step = STEP_RUNNING);
             }
-            settings_tick(now, !ota_active());
+            settings_tick(now, 1);
             if (!stable && step >= STEP_RUNNING && next_step < sizeof STEP_AT_MS / sizeof STEP_AT_MS[0]
                 && now - boot_ms >= STEP_AT_MS[next_step])
                 diag_write(step = STEP_1S + next_step++);

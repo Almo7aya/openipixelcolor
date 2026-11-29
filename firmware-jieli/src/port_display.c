@@ -10,12 +10,18 @@
  *    PA5-8; else the CPU clocks PA5 and the address is on PA6-10.
  *
  * display_show() turns each picture (turned as set, gamma) into what goes on port C: a byte for every column
- * of every row of every bit plane, in shift order (the rightmost column first). A timer interrupt shows one
- * row of one plane at a time, the rows of a plane before the next plane: five planes (the top five bits of
- * each colour) lit for 100, 200, 400, 800 and 1600 ticks of the 24 MHz clock. Brightness shortens each
- * on-time; the rest of the slot is dark (a second interrupt). With the CPU as clock a row is shifted in
- * while the panel is dark; the parallel port sends the next row while the current one is lit. The handler
- * and everything it reads live in RAM, so it keeps running while the flash is being written. */
+ * of every row of every bit plane, in shift order (the rightmost column first). Five planes, the top five
+ * bits of each colour, lit for 100, 200, 400, 800 and 1600 ticks of the 24 MHz clock; brightness shortens
+ * each on-time and the rest of the slot is dark (a second interrupt). A timer interrupt shows them in one of
+ * two orders, as each board's vendor firmware does:
+ *  - plane by plane (48 x 24, 64 x 32, 192 x 32): every row of a plane, then the next plane. With the CPU as
+ *    clock a row is shifted in while the panel is dark; the parallel port sends the next row while the
+ *    current one is lit.
+ *  - row by row (32 x 16, 96 x 16; ROW_MAJOR): every plane of a row, then the next row, so the address only
+ *    changes once a row. The first plane is shown while the second is shifted in, for as many columns as
+ *    its time takes (lit0); the others are lit by the timer. Plane by plane, which works on the 48 x 24,
+ *    garbled every picture that isn't the same along a row on the 32 x 16 (109, 110).
+ * The handler and everything it reads live in RAM, so it keeps running while the flash is being written. */
 #include <string.h>
 #include "system/includes.h"
 #include "asm/power_interface.h"
@@ -23,6 +29,7 @@
 #include "app/board.h"
 #include "oipc.h"
 #define PAP_BOARD (BOARD_FAMILY == 24 || BOARD_FAMILY == 29)   /* two data lines per colour, maybe the PAP */
+#define ROW_MAJOR (BOARD_FAMILY == 17 || BOARD_FAMILY == 18)   /* scanned row by row */
 #if PAP_BOARD
 #include "asm/pap.h"
 #endif
@@ -37,6 +44,7 @@
 #define SCAN (DUAL ? H / 2u : H)                    /* row addresses */
 
 _Static_assert(W == BOARD_W && H == BOARD_H, "the JieLi boards draw at the panel's size");
+_Static_assert(!(ROW_MAJOR && PAP_BOARD), "row by row is for the boards clocked by the CPU");
 
 #define PIN_LAT   (1u << 2)                         /* port A bits */
 #define PIN_OE    (1u << 3)
@@ -50,6 +58,9 @@ _Static_assert(W == BOARD_W && H == BOARD_H, "the JieLi boards draw at the panel
 #define PLANE0    3u                                /* the first plane is bit 3 */
 #define BUF_BYTES (PLANES * SCAN * W)
 #define NBUF      (BUF_BYTES <= 8192u ? 2u : 1u)    /* the big panel draws into the one being shown */
+#define LIT0_COLS 8u                                /* row by row: columns shifted while the first plane is lit
+                                                       (~4 us, half the second plane's 200 ticks) */
+#define GAP_TICKS 48u                               /* row by row: from latching the first plane to the next shift */
 
 extern const uint8_t gamma_lut[256];               /* firmware/src/drv/gamma_lut.c, gamma 2.2 */
 static const uint16_t BRIGHT_ON[16] = {56, 63, 71, 80, 90, 102, 115, 130, 147, 166, 208, 261, 327, 409, 512, 640};   /* of 640 */
@@ -64,39 +75,105 @@ static volatile uint8_t row, plane, dark_phase, stopped;
 static volatile uint16_t dark_ticks;               /* the dark rest of the slot being lit */
 static volatile uint32_t rows_scanned;
 static uint16_t on_ticks[PLANES], off_ticks[PLANES];
+static volatile uint8_t lit0;                       /* row by row: columns the first plane stays lit */
 static uint8_t use_pap, pap_sent;                   /* 192 x 32: the parallel port clocks; a row went out */
+static uint8_t inited;
 
 static uint8_t g_orientation = BOARD_ORIENT_DEFAULT;
 static uint8_t g_gamma = 1;
 static uint8_t g_level = 13;
 
+/* Shifting a column in, at the vendor firmware's pace: 8 cycles from setting the data to raising the clock,
+ * 20 with the clock high. Each write is read back first, so the wait starts once it has reached the pin.
+ * (110 waited about four times as long, from a wrong guess that the vendor's CPU ran at 24 MHz; it didn't
+ * change anything on the 32 x 16.) */
 #define NOP4() __asm__ volatile("nop\n nop\n nop\n nop")
-#define NOP8() do { NOP4(); NOP4(); } while (0)
-#define WAIT() do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
-/* Shifting a column in. The vendor firmware runs the CPU at 24 MHz and leaves 8 cycles between setting the
- * data and raising the clock, about 0.33 us, and 20 with the clock high. 4 cycles at 96 MHz (up to 109)
- * left the data only a few tens of ns at the pins, which a flexible panel's long lines don't seem to
- * manage: on the 32 x 16 the pictures that are the same along a row (white, colour bars, a column) came
- * out right and the others garbled. Each write is read back first, so the wait starts once it has
- * reached the pin. A row of 32 now takes about 25 us. */
-#define SETUP() do { NOP8(); NOP8(); NOP8(); NOP8(); } while (0)   /* about 0.33 us at 96 MHz */
-#define HIGH()  do { NOP8(); NOP8(); NOP8(); } while (0)           /* about 0.25 us */
+#define SETUP() do { NOP4(); NOP4(); } while (0)
+#define HIGH()  do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
 #define PIN_WRITE(port, v) do { (port)->OUT = (v); (void)(port)->OUT; } while (0)
 
+/* latch what was shifted in; a: port A with the row's address, clock and latch low, OE high */
+static inline __attribute__((always_inline)) void latch(uint32_t a)
+{
+    PIN_WRITE(JL_PORTA, a | PIN_LAT);
+    HIGH();
+    PIN_WRITE(JL_PORTA, a);
+    HIGH();
+}
+
+/* shift one row of one plane in, the rightmost column first, and latch it. During the first lit_cols
+   columns OE is low: what was latched before stays lit (same row) */
+static inline __attribute__((always_inline)) void shift_latch(const uint8_t *px, uint32_t a, unsigned lit_cols)
+{
+    uint32_t lit = a & ~PIN_OE;
+    PIN_WRITE(JL_PORTA, lit_cols ? lit : a);
+    for (unsigned c = 0; c < W; c++) {
+        uint32_t lo = c < lit_cols ? lit : a;
+        PIN_WRITE(JL_PORTC, px[c]);
+        SETUP();
+        PIN_WRITE(JL_PORTA, lo | PIN_CLK);
+        HIGH();
+        PIN_WRITE(JL_PORTA, lo);
+    }
+    PIN_WRITE(JL_PORTA, a);
+    SETUP();
+    latch(a);
+}
+
+/* the rest of a lit slot: dark. 1 if this interrupt was that */
+static inline __attribute__((always_inline)) int dark_rest(void)
+{
+    if (!dark_phase) return 0;
+    JL_PORTA->OUT |= PIN_OE;
+    dark_phase = 0;
+    JL_TIMER0->CNT = 0;
+    JL_TIMER0->PRD = dark_ticks;
+    JL_TIMER0->CON |= TMR_RUN;
+    return 1;
+}
+
+#if ROW_MAJOR
 AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
 {
     JL_TIMER0->CON |= TMR_CLR;
     JL_TIMER0->CON &= ~TMR_RUN;
     if (stopped) { JL_PORTA->OUT |= PIN_OE; return; }
+    if (dark_rest()) return;
 
-    if (dark_phase) {                               /* the rest of the slot: dark */
-        JL_PORTA->OUT |= PIN_OE;
+    unsigned r = row, p = plane;
+    JL_PORTA->OUT |= PIN_OE;                        /* the last plane's time is over */
+    uint32_t a = (JL_PORTA->OUT & ~(addr_mask | PIN_CLK | PIN_LAT)) | addr_bits[r];   /* changes at plane 0 only */
+    shift_latch(pbuf[showing][p][r], a, p == 1u ? lit0 : 0u);   /* plane 1 goes in while plane 0 is shown */
+
+    JL_TIMER0->CNT = 0;
+    if (p == 0u) {                                  /* shown during the next shift */
+        JL_TIMER0->PRD = GAP_TICKS;
         dark_phase = 0;
-        JL_TIMER0->CNT = 0;
-        JL_TIMER0->PRD = dark_ticks;
-        JL_TIMER0->CON |= TMR_RUN;
-        return;
+    } else {
+        JL_TIMER0->PRD = on_ticks[p];
+        dark_ticks = off_ticks[p];
+        dark_phase = dark_ticks != 0;
+        JL_PORTA->OUT = a & ~PIN_OE;                /* light it */
     }
+    rows_scanned++;
+    if (++p >= PLANES) {
+        p = 0;
+        if (++r >= SCAN) {
+            r = 0;
+            if (pending) { showing ^= 1u; pending = 0; }
+        }
+    }
+    row = (uint8_t)r;
+    plane = (uint8_t)p;
+    JL_TIMER0->CON |= TMR_RUN;
+}
+#else
+AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
+{
+    JL_TIMER0->CON |= TMR_CLR;
+    JL_TIMER0->CON &= ~TMR_RUN;
+    if (stopped) { JL_PORTA->OUT |= PIN_OE; return; }
+    if (dark_rest()) return;
 
     unsigned r = row, p = plane;
     JL_PORTA->OUT |= PIN_OE;                        /* dark while changing rows */
@@ -106,26 +183,11 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
         for (unsigned n = 0; pap_sent && n < 20000u && !(JL_PAP->CON & (1u << 7)); n++) { }   /* ~45 us */
         JL_PAP->CON |= 1u << 6;
         a = (JL_PORTA->OUT & ~(addr_mask | PIN_LAT)) | addr_bits[r];
-        JL_PORTA->OUT = a;
+        PIN_WRITE(JL_PORTA, a);
+        latch(a);
     } else
 #endif
-    {
-        PIN_WRITE(JL_PORTA, a);
-        uint32_t clk_hi = a | PIN_CLK;
-        const uint8_t *px = pbuf[showing][p][r];
-        for (unsigned c = 0; c < W; c++) {
-            PIN_WRITE(JL_PORTC, px[c]);
-            SETUP();
-            PIN_WRITE(JL_PORTA, clk_hi);
-            HIGH();
-            PIN_WRITE(JL_PORTA, a);
-        }
-        SETUP();
-    }
-    PIN_WRITE(JL_PORTA, a | PIN_LAT);
-    HIGH();
-    PIN_WRITE(JL_PORTA, a);
-    WAIT();
+        shift_latch(pbuf[showing][p][r], a, 0u);
 
     JL_TIMER0->CNT = 0;
     JL_TIMER0->PRD = on_ticks[p];
@@ -153,6 +215,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     }
 #endif
 }
+#endif
 /* ---------------------------------------------------------------------------------------------------- */
 
 static void set_times(void)
@@ -163,6 +226,7 @@ static void set_times(void)
         on_ticks[p] = (uint16_t)on;
         off_ticks[p] = (uint16_t)(SLOT[p] - on);
     }
+    lit0 = (uint8_t)((LIT0_COLS * BRIGHT_ON[g_level] + 320u) / 640u);
 }
 
 static void out_pin(unsigned io, int value)
@@ -189,6 +253,14 @@ static int pap_wired(void)
     return low > 17u;
 }
 #endif
+
+static void timer_start(void)
+{
+    JL_TIMER0->CON = TMR_CLR;
+    JL_TIMER0->CNT = 0;
+    JL_TIMER0->PRD = 2400;                          /* first interrupt after 0.1 ms */
+    JL_TIMER0->CON = TMR_RUN | TMR_OSC;
+}
 
 void display_init(void)
 {
@@ -220,11 +292,9 @@ void display_init(void)
     showing = 0; pending = 0; row = 0; plane = 0; dark_phase = 0; stopped = 0; pap_sent = 0;
     set_times();
 
-    JL_TIMER0->CON = TMR_CLR;
-    JL_TIMER0->CNT = 0;
-    JL_TIMER0->PRD = 2400;                          /* first interrupt after 0.1 ms */
     request_irq(IRQ_TIME0_IDX, 6, led_isr, 0);
-    JL_TIMER0->CON = TMR_RUN | TMR_OSC;
+    timer_start();
+    inited = 1;
 }
 
 void display_set_brightness(unsigned level)
@@ -291,10 +361,20 @@ void display_blank(void)
     memset(pbuf, 0, sizeof pbuf);
 }
 
+/* the handler stops the timer at its next interrupt and leaves the panel dark */
 void display_suspend(void)
 {
+    if (!inited) return;
     stopped = 1;
     JL_PORTA->OUT |= PIN_OE;
+}
+
+void display_resume(void)
+{
+    if (!inited || !stopped) return;
+    row = 0; plane = 0; dark_phase = 0; pap_sent = 0;
+    stopped = 0;
+    timer_start();
 }
 
 uint32_t display_rows_scanned(void) { return rows_scanned; }

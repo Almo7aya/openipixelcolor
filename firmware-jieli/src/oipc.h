@@ -29,10 +29,22 @@ void oipc_storage_load(void);
 enum { XF_PINS = 1, XF_OPEN, XF_ID, XF_STATUS };
 void oipc_diag_detail(unsigned detail);
 
+/* our items in JieLi's settings store (VM, syscfg_read/write). Ids 1-49 are the app's; the SDK's demo board
+   keeps its virtual clock in 47-49 (apps/spp_and_le/include/user_cfg_id.h) */
+#define OIPC_VM_BOOTS    40u      /* oipc_main.c: starts that haven't run 10 s */
+#define OIPC_VM_DIAG     41u      /* oipc_main.c: how far the current start got */
+#define OIPC_VM_NOFLASH  42u      /* oipc_main.c: this version found no usable external flash */
+#define OIPC_VM_SETTINGS 43u      /* port_app.c: the settings record, on boards without the external flash */
+
+/* the display (port_display.c): start scanning again after display_suspend() */
+void display_resume(void);
+
 /* key on PB01 (port_sys.c), polled from the app task every few ms */
 void oipc_key_poll_hw(uint32_t now);
 int  oipc_key_event(void);                                 /* 0 none, 1 short press, 2 long press */
 int  oipc_key_is_down(void);
 
-/* JieLi's Bluetooth update (RCSP): oipc_ble.c tells the app when one runs */
+/* JieLi's Bluetooth update (RCSP, port_sys.c): the SDK's update handlers call oipc_update_started() on every
+   update command and block (sdk.patch); a disconnect (oipc_ble.c) ends it */
 void oipc_update_started(void);
+void oipc_update_ended(void);
