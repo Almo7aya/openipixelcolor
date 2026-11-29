@@ -15,13 +15,13 @@
  * each on-time and the rest of the slot is dark. A lit time up to 20 us is timed inside the handler, longer
  * ones end with the next interrupt (light()). A timer interrupt shows them in one of two orders, as each
  * board's vendor firmware does:
- *  - plane by plane (48 x 24, 64 x 32, 192 x 32): every row of a plane, then the next plane. With the CPU as
- *    clock a row is shifted in while the panel is dark; the parallel port sends the next row while the
- *    current one is lit.
- *  - row by row (32 x 16, 96 x 16; ROW_MAJOR): every plane of a row, then the next row, so the address only
- *    changes once a row. The first plane is shown while the second is shifted in, for as many columns as
- *    its time takes (lit0); the others are lit by the timer. Plane by plane, which works on the 48 x 24,
- *    garbled every picture that isn't the same along a row on the 32 x 16 (109, 110).
+ *  - plane by plane (all boards): every row of a plane, then the next plane. With the CPU as clock a row is
+ *    shifted in while the panel is dark; the parallel port sends the next row while the current one is lit.
+ *  - row by row (ROW_MAJOR, as the 32 x 16's stock firmware): every plane of a row, then the next row, so
+ *    the address only changes once a row. The first plane is shown while the second is shifted in, for as
+ *    many columns as its time takes (lit0); the others are lit by the timer. On the 32 x 16 it was worse
+ *    than plane by plane (111, 112), so nothing uses it now. (The 32 x 16 garbles every picture that isn't
+ *    the same along a row, the 48 x 24 with the same code doesn't: not solved.)
  * The handler and everything it reads live in RAM, so it keeps running while the flash is being written. */
 #include <string.h>
 #include "system/includes.h"
@@ -30,7 +30,13 @@
 #include "app/board.h"
 #include "oipc.h"
 #define PAP_BOARD (BOARD_FAMILY == 24 || BOARD_FAMILY == 29)   /* two data lines per colour, maybe the PAP */
-#define ROW_MAJOR (BOARD_FAMILY == 17 || BOARD_FAMILY == 18)   /* scanned row by row */
+/* scanned row by row, as the 32 x 16's stock firmware does: tried on the 32 x 16 in 111 and 112 and it was
+   worse than plane by plane, so no board uses it for now (OIPC_ROW_MAJOR=1 to build it) */
+#ifdef OIPC_ROW_MAJOR
+#define ROW_MAJOR OIPC_ROW_MAJOR
+#else
+#define ROW_MAJOR 0
+#endif
 #if PAP_BOARD
 #include "asm/pap.h"
 #endif
@@ -87,12 +93,14 @@ static uint8_t g_gamma = 1;
 static uint8_t g_level = 13;
 
 /* Shifting a column in, at the vendor firmware's pace: 8 cycles from setting the data to raising the clock,
- * 20 with the clock high. Each write is read back first, so the wait starts once it has reached the pin.
- * (110 waited about four times as long, from a wrong guess that the vendor's CPU ran at 24 MHz; it didn't
- * change anything on the 32 x 16.) */
+ * 20 with the clock high, and the data left as it is for a while after the clock falls (the vendor works
+ * out the next column's bits there, ~15 instructions; up to 112 the next data followed at once). Each write
+ * is read back first, so the wait starts once it has reached the pin. (110 waited about four times as long
+ * before the clock, from a wrong guess that the vendor's CPU ran at 24 MHz; it changed nothing.) */
 #define NOP4() __asm__ volatile("nop\n nop\n nop\n nop")
 #define SETUP() do { NOP4(); NOP4(); } while (0)
 #define HIGH()  do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
+#define HOLD()  do { NOP4(); NOP4(); NOP4(); NOP4(); } while (0)          /* about 0.17 us */
 #define PIN_WRITE(port, v) do { (port)->OUT = (v); (void)(port)->OUT; } while (0)
 
 /* latch what was shifted in; a: port A with the row's address, clock and latch low, OE high */
@@ -117,6 +125,7 @@ static inline __attribute__((always_inline)) void shift_latch(const uint8_t *px,
         PIN_WRITE(JL_PORTA, lo | PIN_CLK);
         HIGH();
         PIN_WRITE(JL_PORTA, lo);
+        HOLD();
     }
     PIN_WRITE(JL_PORTA, a);
     SETUP();

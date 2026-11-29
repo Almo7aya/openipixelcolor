@@ -11,10 +11,10 @@ expects from a panel.
 
 | Part | Where | State |
 |---|---|---|
-| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers. 48 × 24: right. 32 × 16: garbled up to 110; from 111 scanned row by row like its stock firmware, not tried yet |
+| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers. 48 × 24: right (dim brightness flickered up to 111). 32 × 16: pictures that aren't the same along a row come out garbled, not solved (scanning row by row like its stock firmware, 111-112, was worse) |
 | Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Works on the 32 × 16 and the 48 × 24 |
 | The 192 × 32's link to its separate Bluetooth chip, and the update through it | `src/port_btchip.c` | Untested |
-| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | The 32 × 16 has none (opening its SPI hangs; from 111 that is remembered, and its settings go into JieLi's settings store); 48 × 24 not confirmed yet |
+| External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Not used from 113: opening SPI2 on its pins hung the 32 × 16 and the 48 × 24 every time, and no second chip has been found. Settings go into JieLi's settings store; no animations, pictures or text strips are kept |
 | Key (PB01), crash count, rescue mode, start-up notes | `src/port_sys.c`, `src/oipc_main.c` | Rescue mode and the notes work on the 32 × 16; the key is untested |
 | Build with JieLi's SDK and toolchain | `build.py`, `fetch.py`, `sdk.patch` | Done; the CI builds it |
 | Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 24.11, 17.16, 18.21 and 29.12 files byte for byte |

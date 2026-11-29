@@ -98,11 +98,13 @@ function pvStartMsg(i, now, first) {
   pvGeometry();
   pvPhase(PV.marquee ? 1 : 0, now);
 }
-/* as textfx.c stays(): the same message comes next with nothing to see in between, so it just stays */
-function pvStays() {
+/* as textfx.c same_plain_next() and stays(): the same message comes next with nothing to see in between, so
+   it just stays (if it fits) or starts again without the blank gap */
+function pvSamePlainNext() {
   const st = PV.list[PV.cur].style, rep = st[15] || 1;
-  return (PV.rep + 1 < rep || PV.list.length === 1) && !PV.marquee && PV.w <= 32 && PV.fout === 0 && st[0] === 0;
+  return (PV.rep + 1 < rep || PV.list.length === 1) && PV.fout === 0 && st[0] === 0;
 }
+const pvStays = () => pvSamePlainNext() && !PV.marquee && PV.w <= 32;
 function pvAdvance(now) {
   for (let g = 0; g < 8 && now - PV.t0 >= PV.dur; g++) {
     const end = PV.t0 + PV.dur;
@@ -111,7 +113,7 @@ function pvAdvance(now) {
       if (pvStays()) { if (PV.rep + 1 < (PV.list[PV.cur].style[15] || 1)) PV.rep++; pvPhase(1, end); }
       else pvPhase(PV.marquee ? 3 : 2, end);
     }
-    else if (PV.phase === 2) pvPhase(3, end);
+    else if (PV.phase === 2) { pvPhase(3, end); if (!PV.marquee && pvSamePlainNext()) PV.dur = 0; }
     else {
       const rep = PV.list[PV.cur].style[15] || 1;
       if (++PV.rep < rep) pvStartMsg(PV.cur, end, false);

@@ -109,9 +109,13 @@ int app_flash_busy(void) { return ext && xflash_busy() > 0; }
 
 void app_flash_forget(void) {}
 
+/* No external flash is looked for (from 113). Opening SPI2 on its pins (USB D+/D-, PA13; port_xflash.c, as
+ * the 48 x 24's stock firmware has code for) hung both the 32 x 16 and the 48 x 24 every time, and on these
+ * boards PA13 can be the program flash's own chip select (SPI0's second pin set, the SDK's board file):
+ * there is no second chip to find there. Settings go into JieLi's settings store (above). */
 void oipc_storage_load(void)
 {
-    ext = xflash_init() && xflash_size() >= ANIM_XBASE;
+    ext = 0;
 }
 
 /* the external flash for anim.c */
