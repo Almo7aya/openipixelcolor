@@ -2,9 +2,9 @@
 // version of the web app is ready (never in the middle of a firmware install), and "Install as an app"
 // where the browser offers it. On this computer (version "dev") there is no service worker: what you edit
 // is what you get.
-import { $ } from "./core.js?v=8be38c1";
-import { panel } from "./ble.js?v=8be38c1";
-import { toast, toastError } from "./toast.js?v=8be38c1";
+import { $ } from "./core.js?v=482e553";
+import { panel } from "./ble.js?v=482e553";
+import { toast, toastError } from "./toast.js?v=482e553";
 
 const VERSION = document.querySelector('meta[name="oipc-version"]')?.content || "dev";
 

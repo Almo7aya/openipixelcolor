@@ -5,13 +5,13 @@
 // as on the panel; random effects (stars, fireworks) differ in the details.
 // The panel code is built once per drawing size (panel.wasm for 32 x 32, panel-<w>x<h>.wasm for the JieLi
 // panels, which draw at their own size); the page loads the one for the connected panel.
-import { on, store } from "./core.js?v=8be38c1";
-import { CMD, MODE, packet, u32, rd32 } from "./protocol.js?v=8be38c1";
-import { panel, onPacket } from "./ble.js?v=8be38c1";
-import { pix, drawMirror, claimMirror, mirrorOwner, mirrorNote, mirrorTag } from "./mirror.js?v=8be38c1";
-import { getAnim } from "./idb.js?v=8be38c1";
-import { size, npx, sizeText } from "./size.js?v=8be38c1";
-import OPA from "./create/anim-codec.js?v=8be38c1";
+import { on, store } from "./core.js?v=482e553";
+import { CMD, MODE, packet, u32, rd32 } from "./protocol.js?v=482e553";
+import { panel, onPacket } from "./ble.js?v=482e553";
+import { pix, drawMirror, claimMirror, mirrorOwner, mirrorNote, mirrorTag } from "./mirror.js?v=482e553";
+import { getAnim } from "./idb.js?v=482e553";
+import { size, npx, sizeText } from "./size.js?v=482e553";
+import OPA from "./create/anim-codec.js?v=482e553";
 
 /* the drawing sizes tools/wasm/build.py builds the panel code for */
 const WASM = { "32x32": "panel.wasm", "32x16": "panel-32x16.wasm", "96x16": "panel-96x16.wasm",

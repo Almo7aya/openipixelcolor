@@ -10,7 +10,7 @@
 //  3. Update (two banks): target info (0x03), the bytes of the file the panel asks to check (0xE1, 0xE2),
 //     enter update mode (0xE3), then the panel asks for the file piece by piece (0xE8 total, 0xE5 offset+length,
 //     0xE5 0/0 = done), result (0xE6: 0 done, 0x80 one more round from 0xE3), restart (0xE7).
-import { e1 } from "./jl/e1.js?v=8be38c1";
+import { e1 } from "./jl/e1.js?v=482e553";
 
 export const JL_SVC = 0xae00;
 const WR = 0xae01, NT = 0xae02;
