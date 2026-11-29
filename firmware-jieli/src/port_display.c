@@ -71,7 +71,17 @@ static uint8_t g_gamma = 1;
 static uint8_t g_level = 13;
 
 #define NOP4() __asm__ volatile("nop\n nop\n nop\n nop")
+#define NOP8() do { NOP4(); NOP4(); } while (0)
 #define WAIT() do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
+/* Shifting a column in. The vendor firmware runs the CPU at 24 MHz and leaves 8 cycles between setting the
+ * data and raising the clock, about 0.33 us, and 20 with the clock high. 4 cycles at 96 MHz (up to 109)
+ * left the data only a few tens of ns at the pins, which a flexible panel's long lines don't seem to
+ * manage: on the 32 x 16 the pictures that are the same along a row (white, colour bars, a column) came
+ * out right and the others garbled. Each write is read back first, so the wait starts once it has
+ * reached the pin. A row of 32 now takes about 25 us. */
+#define SETUP() do { NOP8(); NOP8(); NOP8(); NOP8(); } while (0)   /* about 0.33 us at 96 MHz */
+#define HIGH()  do { NOP8(); NOP8(); NOP8(); } while (0)           /* about 0.25 us */
+#define PIN_WRITE(port, v) do { (port)->OUT = (v); (void)(port)->OUT; } while (0)
 
 AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
 {
@@ -100,20 +110,21 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     } else
 #endif
     {
-        JL_PORTA->OUT = a;
+        PIN_WRITE(JL_PORTA, a);
         uint32_t clk_hi = a | PIN_CLK;
         const uint8_t *px = pbuf[showing][p][r];
         for (unsigned c = 0; c < W; c++) {
-            JL_PORTC->OUT = px[c];
-            NOP4();
-            JL_PORTA->OUT = clk_hi;
-            WAIT();
-            JL_PORTA->OUT = a;
+            PIN_WRITE(JL_PORTC, px[c]);
+            SETUP();
+            PIN_WRITE(JL_PORTA, clk_hi);
+            HIGH();
+            PIN_WRITE(JL_PORTA, a);
         }
+        SETUP();
     }
-    JL_PORTA->OUT = a | PIN_LAT;
-    WAIT();
-    JL_PORTA->OUT = a;
+    PIN_WRITE(JL_PORTA, a | PIN_LAT);
+    HIGH();
+    PIN_WRITE(JL_PORTA, a);
     WAIT();
 
     JL_TIMER0->CNT = 0;
