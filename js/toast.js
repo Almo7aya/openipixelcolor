@@ -2,8 +2,8 @@
 // notice goes away by itself: confirmations after 3.5 s, errors after 10 s (they're also in the activity log),
 // never while the pointer is on it or it has the focus. timeout 0 keeps one until it's closed.
 // toast() returns { update(text), close(), node }.
-import { $, el } from "./core.js?v=79de4ee";
-import { log } from "./log.js?v=79de4ee";
+import { $, el } from "./core.js?v=d4638fd";
+import { log } from "./log.js?v=d4638fd";
 
 export function toast(text, { kind = "info", title = "", action = null, timeout } = {}) {
   const box = $("#toasts");

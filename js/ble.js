@@ -1,10 +1,10 @@
 // Web Bluetooth link to the panel: connect, send packets, match replies, poll the status, reconnect after a
 // restart. Other modules read `panel` and listen for: connected, disconnected, state, status, saved.
-import { emit, sleep, store } from "./core.js?v=79de4ee";
-import { CMD, packet, fwVersionOf, healthText, savedText } from "./protocol.js?v=79de4ee";
-import { toastError } from "./toast.js?v=79de4ee";
-import { setSize, typeSize } from "./size.js?v=79de4ee";
-import { logPacket, logReply } from "./log.js?v=79de4ee";
+import { emit, sleep, store } from "./core.js?v=d4638fd";
+import { CMD, packet, fwVersionOf, healthText, savedText } from "./protocol.js?v=d4638fd";
+import { toastError } from "./toast.js?v=d4638fd";
+import { setSize, typeSize } from "./size.js?v=d4638fd";
+import { logPacket, logReply } from "./log.js?v=d4638fd";
 
 const SVC = 0x00fa, WR = 0xfa02, NT = 0xfa03;
 const JL_SVC = 0xae00;                  /* JieLi's update service (jlota.js): asked for when the panel is picked */
