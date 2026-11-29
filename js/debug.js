@@ -1,14 +1,14 @@
 // The hidden debug menu: hold Ctrl and Shift (Cmd and Shift on a Mac) and click the logo five times. It shows
 // what the page knows about the panel, previews the dialogs and notices without their effects, can pretend a
 // panel is connected, and has a few tools for testing. Nothing in it sends anything to the panel.
-import { $$, el, on, store } from "./core.js?v=d4638fd";
-import { panel, supported, pretending, pretendConnect, disconnect, PRETEND_REFUSED } from "./ble.js?v=d4638fd";
-import { size, sizeText } from "./size.js?v=d4638fd";
-import { CMD, healthText, versionLevel, u32 } from "./protocol.js?v=d4638fd";
-import { toast, toastError } from "./toast.js?v=d4638fd";
-import { log, logEverything, loggingEverything } from "./log.js?v=d4638fd";
-import { dialog, dlgButton, dlgFacts, dlgSection } from "./dialog.js?v=d4638fd";
-import { latest, fwDebug, boardName } from "./firmware.js?v=d4638fd";
+import { $$, el, on, store } from "./core.js?v=fc4be74";
+import { panel, supported, pretending, pretendConnect, disconnect, PRETEND_REFUSED } from "./ble.js?v=fc4be74";
+import { size, sizeText } from "./size.js?v=fc4be74";
+import { CMD, healthText, versionLevel, u32 } from "./protocol.js?v=fc4be74";
+import { toast, toastError } from "./toast.js?v=fc4be74";
+import { log, logEverything, loggingEverything } from "./log.js?v=fc4be74";
+import { dialog, dlgButton, dlgFacts, dlgSection } from "./dialog.js?v=fc4be74";
+import { latest, fwDebug, boardName } from "./firmware.js?v=fc4be74";
 
 const CLICKS = 5, WITHIN = 1500;                       /* five clicks, each within 1.5 s of the last */
 let liveFacts = null;                                  /* the facts in the open menu, kept up to date */

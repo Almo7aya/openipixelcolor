@@ -13,23 +13,23 @@
 //   toast.js, dialog.js        notices; the dialog over the page (a panel that isn't supported, firmware updates)
 //   debug.js                   the hidden debug menu (Ctrl + Shift + five clicks on the logo)
 //   pwa.js (+sw.js)            the installed app: offline use, "new version ready", install button
-import { $, on } from "./core.js?v=d4638fd";
-import { initNav, registerSub, startNav } from "./nav.js?v=d4638fd";
-import { mirrorOwner } from "./mirror.js?v=d4638fd";
-import { initVirtual, showLive } from "./virtual.js?v=d4638fd";
-import { initDevice } from "./device.js?v=d4638fd";
-import { initPlay } from "./play.js?v=d4638fd";
-import { initLibrary } from "./library.js?v=d4638fd";
-import { initText } from "./views/text.js?v=d4638fd";
-import { initAnimate } from "./create/animate.js?v=d4638fd";
-import { initPicture } from "./create/picture.js?v=d4638fd";
-import { initDraw } from "./create/draw.js?v=d4638fd";
-import { initFirmware } from "./firmware.js?v=d4638fd";
-import { initDeviceView } from "./views/device.js?v=d4638fd";
-import { initStorage } from "./views/storage.js?v=d4638fd";
-import { initPwa } from "./pwa.js?v=d4638fd";
-import { initLog } from "./log.js?v=d4638fd";
-import { initDebug } from "./debug.js?v=d4638fd";
+import { $, on } from "./core.js?v=fc4be74";
+import { initNav, registerSub, startNav } from "./nav.js?v=fc4be74";
+import { mirrorOwner } from "./mirror.js?v=fc4be74";
+import { initVirtual, showLive } from "./virtual.js?v=fc4be74";
+import { initDevice } from "./device.js?v=fc4be74";
+import { initPlay } from "./play.js?v=fc4be74";
+import { initLibrary } from "./library.js?v=fc4be74";
+import { initText } from "./views/text.js?v=fc4be74";
+import { initAnimate } from "./create/animate.js?v=fc4be74";
+import { initPicture } from "./create/picture.js?v=fc4be74";
+import { initDraw } from "./create/draw.js?v=fc4be74";
+import { initFirmware } from "./firmware.js?v=fc4be74";
+import { initDeviceView } from "./views/device.js?v=fc4be74";
+import { initStorage } from "./views/storage.js?v=fc4be74";
+import { initPwa } from "./pwa.js?v=fc4be74";
+import { initLog } from "./log.js?v=fc4be74";
+import { initDebug } from "./debug.js?v=fc4be74";
 
 initLog();                                             /* first: it records what the others do */
 initNav();

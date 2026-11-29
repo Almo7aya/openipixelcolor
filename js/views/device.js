@@ -1,11 +1,11 @@
 // The Device destination (the firmware install itself is firmware.js): rotation, panel details, and the
 // factory reset, which needs the button held down for a moment.
-import { $, $$, on, holdToConfirm } from "../core.js?v=d4638fd";
-import { CMD } from "../protocol.js?v=d4638fd";
-import { panel, send, act, healthOf } from "../ble.js?v=d4638fd";
-import { toast, toastError } from "../toast.js?v=d4638fd";
-import { size, sizeText } from "../size.js?v=d4638fd";
-import { connectedBoard } from "../firmware.js?v=d4638fd";
+import { $, $$, on, holdToConfirm } from "../core.js?v=fc4be74";
+import { CMD } from "../protocol.js?v=fc4be74";
+import { panel, send, act, healthOf } from "../ble.js?v=fc4be74";
+import { toast, toastError } from "../toast.js?v=fc4be74";
+import { size, sizeText } from "../size.js?v=fc4be74";
+import { connectedBoard } from "../firmware.js?v=fc4be74";
 
 function details() {
   const on = !!panel.chWrite;
