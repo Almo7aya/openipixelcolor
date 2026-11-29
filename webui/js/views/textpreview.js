@@ -98,11 +98,19 @@ function pvStartMsg(i, now, first) {
   pvGeometry();
   pvPhase(PV.marquee ? 1 : 0, now);
 }
+/* as textfx.c stays(): the same message comes next with nothing to see in between, so it just stays */
+function pvStays() {
+  const st = PV.list[PV.cur].style, rep = st[15] || 1;
+  return (PV.rep + 1 < rep || PV.list.length === 1) && !PV.marquee && PV.w <= 32 && PV.fout === 0 && st[0] === 0;
+}
 function pvAdvance(now) {
   for (let g = 0; g < 8 && now - PV.t0 >= PV.dur; g++) {
     const end = PV.t0 + PV.dur;
     if (PV.phase === 0) pvPhase(1, end);
-    else if (PV.phase === 1) pvPhase(PV.marquee ? 3 : 2, end);
+    else if (PV.phase === 1) {
+      if (pvStays()) { if (PV.rep + 1 < (PV.list[PV.cur].style[15] || 1)) PV.rep++; pvPhase(1, end); }
+      else pvPhase(PV.marquee ? 3 : 2, end);
+    }
     else if (PV.phase === 2) pvPhase(3, end);
     else {
       const rep = PV.list[PV.cur].style[15] || 1;

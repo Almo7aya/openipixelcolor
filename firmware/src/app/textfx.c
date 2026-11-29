@@ -278,13 +278,30 @@ static void start_msg(unsigned i, uint32_t now, int first)
     phase_start(R.marquee ? PH_HOLD : PH_IN, now);
 }
 
+/* the same message comes next and nothing would be seen in between (no exit or entry effect, it fits and
+   stands still): it just stays, instead of going blank for the gap and being started again, which looked
+   like the panel redrawing itself (a single "Bob", "plays once") */
+static int stays(void)
+{
+    const tmsg_t *m = &L.m[R.cur];
+    unsigned rep = m->st[15] ? m->st[15] : 1;
+    return (R.rep + 1u < rep || L.count == 1) && !R.marquee && R.w <= GFX_W
+           && R.fx_out == FX_NONE && m->st[0] == FX_NONE;
+}
+
 static void advance(uint32_t now)
 {
     for (int guard = 0; guard < 8 && now - R.t0 >= R.dur; guard++) {
         uint32_t end = R.t0 + R.dur;
         switch (R.phase) {
         case PH_IN:   phase_start(PH_HOLD, end); break;
-        case PH_HOLD: phase_start(R.marquee ? PH_GAP : PH_OUT, end); break;
+        case PH_HOLD:
+            if (stays()) {
+                unsigned rep = L.m[R.cur].st[15] ? L.m[R.cur].st[15] : 1;
+                if (R.rep + 1u < rep) R.rep++;
+                phase_start(PH_HOLD, end);
+            } else phase_start(R.marquee ? PH_GAP : PH_OUT, end);
+            break;
         case PH_OUT:  phase_start(PH_GAP, end); break;
         default: {
             unsigned rep = L.m[R.cur].st[15] ? L.m[R.cur].st[15] : 1;

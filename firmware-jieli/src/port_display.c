@@ -12,8 +12,9 @@
  * display_show() turns each picture (turned as set, gamma) into what goes on port C: a byte for every column
  * of every row of every bit plane, in shift order (the rightmost column first). Five planes, the top five
  * bits of each colour, lit for 100, 200, 400, 800 and 1600 ticks of the 24 MHz clock; brightness shortens
- * each on-time and the rest of the slot is dark (a second interrupt). A timer interrupt shows them in one of
- * two orders, as each board's vendor firmware does:
+ * each on-time and the rest of the slot is dark. A lit time up to 20 us is timed inside the handler, longer
+ * ones end with the next interrupt (light()). A timer interrupt shows them in one of two orders, as each
+ * board's vendor firmware does:
  *  - plane by plane (48 x 24, 64 x 32, 192 x 32): every row of a plane, then the next plane. With the CPU as
  *    clock a row is shifted in while the panel is dark; the parallel port sends the next row while the
  *    current one is lit.
@@ -61,6 +62,8 @@ _Static_assert(!(ROW_MAJOR && PAP_BOARD), "row by row is for the boards clocked 
 #define LIT0_COLS 8u                                /* row by row: columns shifted while the first plane is lit
                                                        (~4 us, half the second plane's 200 ticks) */
 #define GAP_TICKS 48u                               /* row by row: from latching the first plane to the next shift */
+#define BUSY_MAX  480u                              /* lit times up to 20 us are timed inside the handler */
+#define TMR_PND   (1u << 15)
 
 extern const uint8_t gamma_lut[256];               /* firmware/src/drv/gamma_lut.c, gamma 2.2 */
 static const uint16_t BRIGHT_ON[16] = {56, 63, 71, 80, 90, 102, 115, 130, 147, 166, 208, 261, 327, 409, 512, 640};   /* of 640 */
@@ -120,6 +123,30 @@ static inline __attribute__((always_inline)) void shift_latch(const uint8_t *px,
     latch(a);
 }
 
+/* Light the latched row for plane p's time, then dark for the rest of its slot; a: port A, OE high. A short
+ * time is timed here, by the running timer's count: an interrupt that comes late (the Bluetooth's, the
+ * system's) then only lengthens the dark that follows, where ended by the next interrupt it lengthened
+ * the light, a 1 us plane by tens of us: dim pictures and low bits flickered (48 x 24, 109). */
+static inline __attribute__((always_inline)) void light(uint32_t a, unsigned p)
+{
+    uint32_t on = on_ticks[p], off = off_ticks[p];
+    JL_TIMER0->CNT = 0;
+    if (on <= BUSY_MAX) {
+        JL_TIMER0->PRD = on + off;                  /* the next interrupt: the end of the slot */
+        JL_TIMER0->CON |= TMR_RUN;
+        JL_PORTA->OUT = a & ~PIN_OE;
+        for (unsigned n = 0; JL_TIMER0->CNT < on && !(JL_TIMER0->CON & TMR_PND) && n < 100000u; n++) { }
+        JL_PORTA->OUT = a;
+        dark_phase = 0;
+    } else {
+        JL_TIMER0->PRD = on;
+        dark_ticks = (uint16_t)off;
+        dark_phase = off != 0;
+        JL_PORTA->OUT = a & ~PIN_OE;
+        JL_TIMER0->CON |= TMR_RUN;
+    }
+}
+
 /* the rest of a lit slot: dark. 1 if this interrupt was that */
 static inline __attribute__((always_inline)) int dark_rest(void)
 {
@@ -145,16 +172,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     uint32_t a = (JL_PORTA->OUT & ~(addr_mask | PIN_CLK | PIN_LAT)) | addr_bits[r];   /* changes at plane 0 only */
     shift_latch(pbuf[showing][p][r], a, p == 1u ? lit0 : 0u);   /* plane 1 goes in while plane 0 is shown */
 
-    JL_TIMER0->CNT = 0;
-    if (p == 0u) {                                  /* shown during the next shift */
-        JL_TIMER0->PRD = GAP_TICKS;
-        dark_phase = 0;
-    } else {
-        JL_TIMER0->PRD = on_ticks[p];
-        dark_ticks = off_ticks[p];
-        dark_phase = dark_ticks != 0;
-        JL_PORTA->OUT = a & ~PIN_OE;                /* light it */
-    }
+    unsigned cur = p;
     rows_scanned++;
     if (++p >= PLANES) {
         p = 0;
@@ -165,7 +183,14 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     }
     row = (uint8_t)r;
     plane = (uint8_t)p;
-    JL_TIMER0->CON |= TMR_RUN;
+    if (cur == 0u) {                                /* shown during the next shift */
+        dark_phase = 0;
+        JL_TIMER0->CNT = 0;
+        JL_TIMER0->PRD = GAP_TICKS;
+        JL_TIMER0->CON |= TMR_RUN;
+    } else {
+        light(a, cur);
+    }
 }
 #else
 AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
@@ -189,11 +214,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
 #endif
         shift_latch(pbuf[showing][p][r], a, 0u);
 
-    JL_TIMER0->CNT = 0;
-    JL_TIMER0->PRD = on_ticks[p];
-    dark_ticks = off_ticks[p];
-    dark_phase = dark_ticks != 0;
-
+    unsigned cur = p;
     rows_scanned++;
     if (++r >= SCAN) {
         r = 0;
@@ -204,9 +225,6 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     }
     row = (uint8_t)r;
     plane = (uint8_t)p;
-
-    JL_PORTA->OUT = a & ~PIN_OE;                    /* light the row */
-    JL_TIMER0->CON |= TMR_RUN;
 #if PAP_BOARD
     if (use_pap) {                                  /* send the next row while this one is lit */
         JL_PAP->ADR = (uint32_t)pbuf[showing][p][r];
@@ -214,6 +232,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
         pap_sent = 1;
     }
 #endif
+    light(a, cur);                                  /* light the row */
 }
 #endif
 /* ---------------------------------------------------------------------------------------------------- */
