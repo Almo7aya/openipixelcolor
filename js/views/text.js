@@ -1,11 +1,11 @@
 // Text: a playlist of up to 4 messages (cmd 0xF10B, firmware/src/app/textfx.h). One card per message; the
 // open card holds the editor. Any script works: the browser draws the text and sends it as a picture strip.
-import { $, $$, el, on, emit, store, fillSelect, hexRgb } from "../core.js?v=fc4be74";
-import { CMD } from "../protocol.js?v=fc4be74";
-import { panel, send, act } from "../ble.js?v=fc4be74";
-import { toast, toastError } from "../toast.js?v=fc4be74";
-import { EFFECTS, fxIndex } from "../catalog.js?v=fc4be74";
-import { startTextPreview } from "./textpreview.js?v=fc4be74";
+import { $, $$, el, on, emit, store, fillSelect, hexRgb } from "../core.js?v=8be38c1";
+import { CMD } from "../protocol.js?v=8be38c1";
+import { panel, send, act } from "../ble.js?v=8be38c1";
+import { toast, toastError } from "../toast.js?v=8be38c1";
+import { EFFECTS, fxIndex } from "../catalog.js?v=8be38c1";
+import { startTextPreview } from "./textpreview.js?v=8be38c1";
 
 const FX_NAMES = ["None (just appears)", "Scroll left", "Scroll right", "Scroll up", "Scroll down", "Typewriter", "Wipe",
   "Opening", "Closing", "Blinds", "Dissolve", "Mesh", "Slice", "Drop", "Grow up", "Grow down", "Zoom", "Fade",

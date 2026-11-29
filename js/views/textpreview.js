@@ -1,11 +1,11 @@
 // Live preview of the text playlist on the panel preview: the firmware's timeline and effects
 // (firmware/src/app/textfx.c) ported line by line, so what it shows is what the panel shows.
 // Other panel sizes: the panel's own code (virtual.js, panel-<w>x<h>.wasm) plays the messages.
-import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=fc4be74";
-import { glyph, glyphSpan } from "../led.js?v=fc4be74";
-import { is32, sizeText } from "../size.js?v=fc4be74";
-import { CMD, packet } from "../protocol.js?v=fc4be74";
-import { textPreview, stopTextPreviewWasm } from "../virtual.js?v=fc4be74";
+import { pix, setPix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=8be38c1";
+import { glyph, glyphSpan } from "../led.js?v=8be38c1";
+import { is32, sizeText } from "../size.js?v=8be38c1";
+import { CMD, packet } from "../protocol.js?v=8be38c1";
+import { textPreview, stopTextPreviewWasm } from "../virtual.js?v=8be38c1";
 
 const p2 = (n) => String(n).padStart(2, "0");
 export function expandTokens(t) {
@@ -98,11 +98,19 @@ function pvStartMsg(i, now, first) {
   pvGeometry();
   pvPhase(PV.marquee ? 1 : 0, now);
 }
+/* as textfx.c stays(): the same message comes next with nothing to see in between, so it just stays */
+function pvStays() {
+  const st = PV.list[PV.cur].style, rep = st[15] || 1;
+  return (PV.rep + 1 < rep || PV.list.length === 1) && !PV.marquee && PV.w <= 32 && PV.fout === 0 && st[0] === 0;
+}
 function pvAdvance(now) {
   for (let g = 0; g < 8 && now - PV.t0 >= PV.dur; g++) {
     const end = PV.t0 + PV.dur;
     if (PV.phase === 0) pvPhase(1, end);
-    else if (PV.phase === 1) pvPhase(PV.marquee ? 3 : 2, end);
+    else if (PV.phase === 1) {
+      if (pvStays()) { if (PV.rep + 1 < (PV.list[PV.cur].style[15] || 1)) PV.rep++; pvPhase(1, end); }
+      else pvPhase(PV.marquee ? 3 : 2, end);
+    }
     else if (PV.phase === 2) pvPhase(3, end);
     else {
       const rep = PV.list[PV.cur].style[15] || 1;
