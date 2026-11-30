@@ -107,6 +107,13 @@ the one for the connected panel.
 | Other iPixel Color panels (other JieLi boards and models) | 11, 12, 14, 15, 19–22, 25–28 and more | Not yet ([what is known](docs/OTHER-PANELS.md)); the web app connects and detects the size |
 | Panels for other apps | – | No |
 
+> [!CAUTION]
+> **Installing on the JieLi panels is paused.** It installs and runs, but on many of these panels nothing can be
+> installed after it, not even the stock firmware: JieLi's update code erases the start of the other half of the
+> flash with a command (page erase) their flash chips ignore, so every later update fails its check, and getting
+> the panel back takes a USB programmer. The web app doesn't offer it on JieLi panels with their stock firmware
+> until that's fixed ([issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1)).
+
 > [!WARNING]
 > The untested builds were made from what each panel's own firmware does (for the MVSilicon boards: same chip
 > family, same update path, same Bluetooth link as the tested board; for the JieLi panels: JieLi's own SDK and update

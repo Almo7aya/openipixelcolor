@@ -163,12 +163,14 @@ export function openDebug() {
     log(everything.checked ? "Logging every message and reply" : "Logging the usual messages");
     say(everything.checked ? "The activity log now shows every message and reply." : "The activity log is back to the usual.");
   });
-  /* for testers of a board that isn't released (boards.json release false): this page only, off at every load */
+  /* for testers of a board that isn't released (boards.json release false), or of a JieLi panel on its stock
+     firmware (installing on those is paused, firmware.js): this page only, off at every load */
   const unrel = el("input", { type: "checkbox", checked: fwDebug.unreleasedAllowed() });
   unrel.addEventListener("change", () => {
     fwDebug.allowUnreleased(unrel.checked);
     log(unrel.checked ? "Installing on unreleased boards is allowed on this page" : "Installing on unreleased boards is off again");
-    say(unrel.checked ? "Unreleased boards (the 192 × 32) can be installed until the page is reloaded. Each install asks first."
+    say(unrel.checked ? "Unreleased boards (the 192 × 32), and JieLi panels on their stock firmware, can be installed " +
+      "until the page is reloaded. Each install asks first."
       : "Unreleased boards can't be installed again.");
     refresh();
   });
@@ -197,6 +199,7 @@ export function openDebug() {
         el("div", { class: "dlg-grid" },
           dlgButton("Update dialog", () => fwDebug.previewUpdate(back)),
           dlgButton("Not supported dialog", () => fwDebug.previewNotSupported(back)),
+          dlgButton("Paused JieLi dialog", () => fwDebug.previewPaused(back)),
           dlgButton("Untested panel warning", () => fwDebug.previewRisk(back)),
           dlgButton("Model check", () => fwDebug.previewCheckIds(back)),
           dlgButton("Stock firmware notice", () => { d.close(); fwDebug.previewStockHint(); }),
@@ -209,7 +212,7 @@ export function openDebug() {
           stop)),
       dlgSection("Tools",
         el("label", { class: "switch dlg-switch" }, everything, "Log every message and reply"),
-        el("label", { class: "switch dlg-switch" }, unrel, "Allow installing unreleased boards"),
+        el("label", { class: "switch dlg-switch" }, unrel, "Allow installing unreleased boards and paused JieLi panels"),
         el("div", { class: "dlg-grid" },
           check,
           dlgButton("Reset dismissed notices", () => {
