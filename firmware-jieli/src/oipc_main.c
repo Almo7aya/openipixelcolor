@@ -1,7 +1,7 @@
 /* openipixelcolor on JieLi chips: the app task (what firmware/src/main.c is on the other boards).
  *
  * JieLi's SDK runs the system, Bluetooth and the update service (RCSP); this task runs the app: packets from
- * the link, the key, a picture every 25 ms, saving settings. Recovery as on the other boards: the update
+ * the link, the key, a picture every 20 ms, saving settings. Recovery as on the other boards: the update
  * service doesn't depend on this task, and after three starts in a row that end in a reset within 10 s, or
  * with the key held at power-up, the task leaves the display and the app off (rescue mode) so a fixed
  * build can still be installed.
@@ -26,6 +26,7 @@
  * the update for the flash or the CPU. */
 #include <string.h>
 #include "system/includes.h"
+#include "system/boot.h"
 #include "syscfg_id.h"
 #include "app/fwinfo.h"
 #include "app/board.h"
@@ -41,7 +42,9 @@
 
 #define CRASH_RESCUE_AT 3u
 #define STABLE_MS       10000u
-#define FRAME_MS        25u
+#define FRAME_MS        20u                         /* 50 fps: two of the system's 10 ms ticks, which the task
+                                                       sleeps in (25 ms came out as 30 or 40, unevenly) */
+#define TICK_MS         10u
 #define VM_BOOTS        OIPC_VM_BOOTS               /* starts that haven't run 10 s yet */
 #define VM_DIAG         OIPC_VM_DIAG                /* how far this start got */
 #define VM_NOFLASH      OIPC_VM_NOFLASH             /* this version found no usable external flash */
@@ -112,10 +115,27 @@ static void diag_read(void)
     }
 }
 
+/* An update that JieLi's update library stopped with an error (sdk.patch: rcsp_f_stop, which turns the code
+ * into the few answers the page gets): reported instead of the earlier start's note until the next start,
+ * with where this firmware runs from, as 0xLLEEBBVV: LL the flash's sector size in 256s (from the uboot: 1 or
+ * 16), EE the library's code (0x80 + UPDATE_RESULT_*), BB the flash address of the running program in 4 KiB
+ * (which bank), VV bits 8-15 of where JieLi's settings start (which of the .ufw's four flash images the panel
+ * was made with). Self-updates fail on the 96 x 16 and 48 x 24 but not on the 32 x 16: this says why. */
+#define UPDATE_MAGIC 0xD2u
+static volatile uint32_t g_update_note;
+
+void oipc_update_result(unsigned err)
+{
+    if (!err) return;                               /* done: the panel restarts into the new firmware */
+    g_update_note = (uint32_t)(boot_info.vm.align & 0xFFu) << 24 | (uint32_t)(err & 0xFFu) << 16
+                  | ((boot_info.sfc.sfc_base_addr >> 12) & 0xFFu) << 8 | ((boot_info.vm.vm_saddr >> 8) & 0xFFu);
+    oipc_update_ended();                            /* the app goes on at once, not 20 s later */
+}
+
 unsigned fw_mode(void)          { return g_mode; }
 unsigned fw_crash_count(void)   { return g_crash; }
-unsigned fw_last_exc_type(void) { return g_last_diag ? DIAG_MAGIC : 0; }
-uint32_t fw_last_exc_ipc(void)  { return g_last_diag; }
+unsigned fw_last_exc_type(void) { return g_update_note ? UPDATE_MAGIC : g_last_diag ? DIAG_MAGIC : 0; }
+uint32_t fw_last_exc_ipc(void)  { return g_update_note ? g_update_note : g_last_diag; }
 /* the count of starts that didn't reach 10 s, kept per firmware version: an update that began within 10 s
    of a start (when the task writes nothing) doesn't count against the new version */
 static unsigned boots_read(void)
@@ -186,8 +206,9 @@ static void app_task(void *arg)
             oipc_key_poll_hw(now);
             int ev = oipc_key_event();
             if (ev) modes_key(ev == 1 ? MKEY_SHORT : MKEY_LONG, now);
-            if ((int32_t)(now - next_frame) >= 0) {
-                next_frame = now + FRAME_MS;
+            if ((int32_t)(now + TICK_MS / 2u - next_frame) >= 0) {    /* due, or due within half a tick */
+                next_frame += FRAME_MS;
+                if ((int32_t)(now - next_frame) >= 0) next_frame = now + FRAME_MS;   /* fell behind */
                 modes_render(&fb, now);
                 display_show(fb);
                 if (step == STEP_FIRST_FRAME) diag_write(step = STEP_RUNNING);

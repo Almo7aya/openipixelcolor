@@ -4,14 +4,14 @@
 // that must each be confirmed, the restart, connect again, check the version. Also the flash self-test and
 // the update notice.
 import { $, $$, el, on, emit, store, kb } from "./core.js";
-import { CMD, packet, u32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
+import { CMD, packet, u32, rd32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
          fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js";
 import { panel, rawSend, send, idle, reconnect, disconnect, refreshStatus, connect, supported,
          checkAdvertisedIds, writePanel, onNotification } from "./ble.js";
 import { size, sizeText } from "./size.js";
 import { toast, toastError } from "./toast.js";
 import { dialog, dlgButton, dlgFacts } from "./dialog.js";
-import { jlUpdate } from "./jlota.js";
+import { jlUpdate, JlUpdateError } from "./jlota.js";
 import { pullUpdate } from "./pullota.js";
 import { readUfw, ufwHeader } from "./jlufw.js";
 
@@ -347,19 +347,28 @@ async function jlSend(ufw) {
       server: panel.device.gatt, ufw,
       prepare: panel.custom ? null : () => writePanel(Uint8Array.of(0x04, 0x00, 0x02, 0xc0)),
       progress: (done, total) => { prog.max = total; prog.value = done; emit("install-progress", { done, total }); },
-      log: (m) => console.log(m),
+      log: (m) => { console.log(m); log(m); },        /* in the install log too: reports say what the panel did */
     });
   } catch (e) {
     if (e.name === "SecurityError" || e.name === "NotFoundError")
       throw new Error("The page can't reach the panel's update service: disconnect, connect again and pick the panel in the list, then install.");
+    if (e instanceof JlUpdateError && panel.custom) await updateNote();
     /* the known problem (issue #1): the panel's flash chip ignores how JieLi's update code erases the start of
-       the other half, so the check fails every time; trying again doesn't help */
+       the other half, so the check fails every time; trying again (more slowly, in rescue mode: tried) doesn't help */
     if (panel.custom && /error in the data it received/.test(e.message))
       throw new Error(`${e.message} On some JieLi panels openipixelcolor can't install updates yet: their flash ` +
         "chip ignores how JieLi's update code erases it (issue #1 on GitHub). Trying again won't help; the panel keeps " +
         "running the version it has.");
     throw e;
   }
+}
+
+/* openipixelcolor on a JieLi board keeps the update library's own code for an update that failed (health
+   reply, exception type 0xD2: firmware-jieli/src/oipc_main.c): into the install log, for reports */
+async function updateNote() {
+  const h = await rawSend(packet(CMD.DIAG), 4000).catch(() => null);
+  if (h && h.length >= 12 && h[7] === 0xd2)
+    log(`The panel's code for it: 0x${rd32(h, 8).toString(16).padStart(8, "0")}`);
 }
 
 /* Boards whose panel pulls the .ufw piece by piece over the command service (update "pull", the 192 x 32:

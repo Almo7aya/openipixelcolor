@@ -1,3 +1,15 @@
+diff --git a/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_ch_loader_download.c b/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_ch_loader_download.c
+--- a/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_ch_loader_download.c
++++ b/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_ch_loader_download.c
+@@ -225,6 +225,8 @@ static u16 rcsp_f_stop(u8 err)
+     /* while (0 == (bit(updata_start) & bt_updata_get_flag())); */
+     /* bt_updata_clr_flag(updata_start);    //clr flag */
+
++    extern void oipc_update_result(unsigned err);
++    oipc_update_result(err);                    //openipixelcolor: the library's own code, for the page
+     err = update_result_handle(err);
+     __this->state = UPDATA_STOP;
+     printf(">>>rcsp_stop:%x, %x\n", __this->state, err);
 diff --git a/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_user_update.c b/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_user_update.c
 --- a/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_user_update.c
 +++ b/apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_user_update.c

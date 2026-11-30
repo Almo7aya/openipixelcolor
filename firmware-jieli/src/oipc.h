@@ -48,3 +48,5 @@ int  oipc_key_is_down(void);
    update command and block (sdk.patch); a disconnect (oipc_ble.c) ends it */
 void oipc_update_started(void);
 void oipc_update_ended(void);
+/* the update library stopped an update (sdk.patch, rcsp_f_stop): 0 done, else its error code (oipc_main.c) */
+void oipc_update_result(unsigned err);

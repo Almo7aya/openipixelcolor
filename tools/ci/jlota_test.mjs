@@ -90,26 +90,29 @@ function makePanel(ufw, { checkOff = 0x40, checkLen = 0x30, block = 500, rounds 
     }
     st.buf = b.slice(o);
   };
-  const wr = { properties: { writeWithoutResponse: true },
-    writeValueWithoutResponse: async (part) => { if (part.length > 244) fail("write too long"); receive(Uint8Array.from(part)); } };
+  const wr = { properties: { writeWithoutResponse: true, write: true },
+    writeValueWithoutResponse: async (part) => { if (part.length > 244) fail("write too long"); st.quick = true; receive(Uint8Array.from(part)); },
+    writeValueWithResponse: async (part) => { if (part.length > 244) fail("write too long"); st.confirmed = true; receive(Uint8Array.from(part)); } };
   const nt = { addEventListener: (_, l) => listeners.add(l), removeEventListener: (_, l) => listeners.delete(l),
     startNotifications: async () => nt, stopNotifications: async () => nt };
   const server = { getPrimaryService: async (u) => { if (u !== 0xae00) fail("service"); return { getCharacteristic: async (c) => (c === 0xae01 ? wr : nt) }; } };
   return { server, st, prepare: async () => { st.prepared = true; } };
 }
 
-async function run(name, opts, expectError) {
+async function run(name, opts, expectError, { careful = false, result } = {}) {
   const ufw = new Uint8Array(123457);
   for (let o = 0; o < ufw.length; o += 65536) crypto.getRandomValues(ufw.subarray(o, o + 65536));
   const panel = makePanel(ufw, opts);
   let last = 0;
   try {
-    await jlUpdate({ server: panel.server, ufw, prepare: panel.prepare, progress: (d, t) => { last = d / t; } });
+    await jlUpdate({ server: panel.server, ufw, careful, prepare: panel.prepare, progress: (d, t) => { last = d / t; } });
     if (expectError) fail(`${name}: should have failed`);
     if (!panel.st.rebooted || last < 1) fail(`${name}: not finished (${last})`);
   } catch (e) {
     if (!expectError || !String(e.message).includes(expectError)) fail(`${name}: ${e.message}`);
+    if (result !== undefined && e.result !== result) fail(`${name}: result ${e.result}, not ${result}`);
   }
+  if (careful && (panel.st.quick || !panel.st.confirmed)) fail(`${name}: not every write was confirmed`);
   console.log(`ok  ${name}`);
 }
 
@@ -118,5 +121,7 @@ if (info.version !== 0x170b || !info.dualBank || !info.mandatory) fail("target i
 await run("update", {});
 await run("update in two rounds", { rounds: 2 });
 await run("panel refuses the file", { e2: 2 }, "doesn't fit");
-await run("panel reports a key mismatch", { e6: 3 }, "key");
+await run("panel reports a key mismatch", { e6: 3 }, "key", { result: 3 });
+await run("panel finds an error in the data", { e6: 1 }, "error in the data", { result: 1 });
+await run("careful: every write confirmed", {}, undefined, { careful: true });
 console.log("jlota: all passed");

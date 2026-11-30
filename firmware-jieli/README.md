@@ -11,14 +11,14 @@ expects from a panel.
 
 | Part | Where | State |
 |---|---|---|
-| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers. 48 × 24: right (dim brightness flickered up to 111). 32 × 16: pictures that aren't the same along a row come out garbled, not solved (scanning row by row like its stock firmware, 111-112, was worse) |
+| LED panel driver (bit-banged rows or the parallel port, 5-bit colour, brightness) | `src/port_display.c` | Written from the stock firmwares' drivers. 48 × 24 and 96 × 16: right (dim brightness flickered up to 111; up to 113 the 96 × 16's slow shifting left the effects ~10 frames a second, 114 shifts faster and keeps the handler under about half the CPU). 32 × 16: pictures that aren't the same along a row come out garbled, not solved (scanning row by row like its stock firmware, 111-112, was worse) |
 | Bluetooth: the panel's command service 0x00FA and JieLi's update service 0xAE00 | `src/oipc_ble.c`, `src/port_link.c` | Works on the 32 × 16 and the 48 × 24 |
 | The 192 × 32's link to its separate Bluetooth chip, and the update through it | `src/port_btchip.c` | Untested |
 | External flash (animations, settings, picture, text) | `src/port_xflash.c`, `src/port_app.c` | Not used from 113: opening SPI2 on its pins hung the 32 × 16 and the 48 × 24 every time, and no second chip has been found. Settings go into JieLi's settings store; no animations, pictures or text strips are kept |
 | Key (PB01), crash count, rescue mode, start-up notes | `src/port_sys.c`, `src/oipc_main.c` | Rescue mode and the notes work on the 32 × 16; the key is untested |
 | Build with JieLi's SDK and toolchain | `build.py`, `fetch.py`, `sdk.patch` | Done; the CI builds it |
 | Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 24.11, 17.16, 18.21 and 29.12 files byte for byte |
-| Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | From the stock firmware: works on the 32 × 16 and 48 × 24. From openipixelcolor: works on the 32 × 16, failed on the 48 × 24 up to 110 (the app kept drawing and writing flash during updates; 111 pauses it) |
+| Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | From the stock firmware: works on the 32 × 16, 96 × 16, 48 × 24 and 192 × 32. From openipixelcolor: works on the 32 × 16 only; on the 96 × 16, 48 × 24 and 192 × 32 the panel finds an error in what it wrote, in rescue mode too and with the vendor's own file. Cause: these panels' flash is laid out in 256-byte units, so JieLi's update code erases the first 3.5 KiB of the other half (it shares a 4 KiB sector with the boot code) with page erases (0x81), which their flash chips ignore; the first install from stock works because that half is still empty. The web app pauses installing on JieLi panels with their stock firmware until this is solved; a stuck panel needs a USB reflash. The page logs which part of the file the panel reads, and 114 reports the update library's own code for a failure |
 
 ## Boards
 
@@ -101,7 +101,11 @@ animations, or without a picture); the start after a good one tries everything a
 flash, which that firmware version then leaves out for good.
 
 While an update is being installed the panel goes dark and the app pauses (no drawing, no flash writes);
-if the update stops arriving for 20 s, or the connection ends, it carries on. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
+if the update fails, stops arriving for 20 s, or the connection ends, it carries on. After a failed update
+the panel reports the update library's code in place of the crash note ("the last update stopped with
+0xLLEEBBVV": EE the code, LL, BB and VV which kind of flash, bank and layout it runs from), and the install log
+shows it. On a panel without a button, rescue mode comes from switching it off within 10 s of switching it
+on, three times in a row: the fourth start is rescue mode. Going back to the stock firmware: the vendor's update file can be installed from **Install a different
 file**, and the iPixel Color app may offer its own update. If the panel doesn't start at all, it needs JieLi's
 USB updater and the vendor's firmware.
 

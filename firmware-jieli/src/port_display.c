@@ -92,24 +92,34 @@ static uint8_t g_orientation = BOARD_ORIENT_DEFAULT;
 static uint8_t g_gamma = 1;
 static uint8_t g_level = 13;
 
-/* Shifting a column in, at the vendor firmware's pace: 8 cycles from setting the data to raising the clock,
- * 20 with the clock high, and the data left as it is for a while after the clock falls (the vendor works
- * out the next column's bits there, ~15 instructions; up to 112 the next data followed at once). Each write
- * is read back first, so the wait starts once it has reached the pin. (110 waited about four times as long
- * before the clock, from a wrong guess that the vendor's CPU ran at 24 MHz; it changed nothing.) */
+/* Shifting a column in. The 32 x 16 keeps the vendor firmware's pace: 8 cycles from setting the data to
+ * raising the clock, 20 with the clock high, the data left as it is for a while after the clock falls, each
+ * write read back first so the wait starts once it has reached the pin (it garbles pictures at any pace
+ * tried, not solved). The other boards shift about three times as fast, near 109's pace (perfect on the
+ * 48 x 24): at the slow pace the 96 x 16's handler kept the CPU ~80 % busy and the effects ran at ~10 fps. */
 #define NOP4() __asm__ volatile("nop\n nop\n nop\n nop")
+#define WIDE() do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
+#if BOARD_FAMILY == 17
 #define SETUP() do { NOP4(); NOP4(); } while (0)
-#define HIGH()  do { NOP4(); NOP4(); NOP4(); NOP4(); NOP4(); } while (0)   /* about 0.2 us at 96 MHz */
+#define HIGH()  WIDE()
 #define HOLD()  do { NOP4(); NOP4(); NOP4(); NOP4(); } while (0)          /* about 0.17 us */
 #define PIN_WRITE(port, v) do { (port)->OUT = (v); (void)(port)->OUT; } while (0)
+#define CPU_CAP 0                                   /* as 113: no dark added (slot_pad) */
+#else
+#define SETUP() NOP4()
+#define HIGH()  do { NOP4(); NOP4(); } while (0)    /* about 0.1 us, plus the port writes */
+#define HOLD()  do { } while (0)
+#define PIN_WRITE(port, v) do { (port)->OUT = (v); } while (0)
+#define CPU_CAP 1
+#endif
 
 /* latch what was shifted in; a: port A with the row's address, clock and latch low, OE high */
 static inline __attribute__((always_inline)) void latch(uint32_t a)
 {
     PIN_WRITE(JL_PORTA, a | PIN_LAT);
-    HIGH();
+    WIDE();
     PIN_WRITE(JL_PORTA, a);
-    HIGH();
+    WIDE();
 }
 
 /* shift one row of one plane in, the rightmost column first, and latch it. During the first lit_cols
@@ -136,9 +146,9 @@ static inline __attribute__((always_inline)) void shift_latch(const uint8_t *px,
  * time is timed here, by the running timer's count: an interrupt that comes late (the Bluetooth's, the
  * system's) then only lengthens the dark that follows, where ended by the next interrupt it lengthened
  * the light, a 1 us plane by tens of us: dim pictures and low bits flickered (48 x 24, 109). */
-static inline __attribute__((always_inline)) void light(uint32_t a, unsigned p)
+static inline __attribute__((always_inline)) void light(uint32_t a, unsigned p, unsigned pad)
 {
-    uint32_t on = on_ticks[p], off = off_ticks[p];
+    uint32_t on = on_ticks[p], off = off_ticks[p] + pad;
     JL_TIMER0->CNT = 0;
     if (on <= BUSY_MAX) {
         JL_TIMER0->PRD = on + off;                  /* the next interrupt: the end of the slot */
@@ -154,6 +164,33 @@ static inline __attribute__((always_inline)) void light(uint32_t a, unsigned p)
         JL_PORTA->OUT = a & ~PIN_OE;
         JL_TIMER0->CON |= TMR_RUN;
     }
+}
+
+/* Dark added to each plane's slot (pads[], worked out by update_pads() outside the handler) so the handler
+ * leaves the app most of the CPU: a slot lasts 2.5 times what the handler spends in it (the shift, and a lit
+ * time it waits out), but the refresh stays at MIN_HZ or more (the 192 x 32's long rows get less). The 96 x 16
+ * at the slow pace refreshed ~110 times a second with the CPU ~80 % in here; now ~135, ~40 %. */
+#define MIN_HZ 100u
+#if CPU_CAP
+static volatile uint16_t shift_ticks;               /* a row's shift, measured by the handler (24 MHz ticks) */
+#endif
+static volatile uint16_t pads[PLANES];
+
+static void update_pads(void)
+{
+#if CPU_CAP
+    unsigned st = shift_ticks, row = 0, add = 0, want[PLANES];
+    for (unsigned p = 0; p < PLANES; p++) {
+        unsigned on = on_ticks[p], have = st + on + off_ticks[p];
+        unsigned busy = st + (on <= BUSY_MAX ? on : 0u), w = busy * 5u / 2u;
+        want[p] = w > have ? w - have : 0u;
+        row += have;
+        add += want[p];
+    }
+    unsigned row_max = 24000000u / (MIN_HZ * SCAN), room = row_max > row ? row_max - row : 0u;
+    for (unsigned p = 0; p < PLANES; p++)
+        pads[p] = (uint16_t)(add <= room ? want[p] : want[p] * room / add);
+#endif
 }
 
 /* the rest of a lit slot: dark. 1 if this interrupt was that */
@@ -198,7 +235,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
         JL_TIMER0->PRD = GAP_TICKS;
         JL_TIMER0->CON |= TMR_RUN;
     } else {
-        light(a, cur);
+        light(a, cur, 0u);
     }
 }
 #else
@@ -212,6 +249,11 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     unsigned r = row, p = plane;
     JL_PORTA->OUT |= PIN_OE;                        /* dark while changing rows */
     uint32_t a = (JL_PORTA->OUT & ~(addr_mask | PIN_CLK | PIN_LAT)) | addr_bits[r];
+#if CPU_CAP
+    JL_TIMER0->CNT = 0;                             /* time the shift (light() starts the timer again) */
+    JL_TIMER0->PRD = 0xFFFFu;
+    JL_TIMER0->CON |= TMR_RUN;
+#endif
 #if PAP_BOARD
     if (use_pap) {                                  /* this row went out while the last one was lit */
         for (unsigned n = 0; pap_sent && n < 20000u && !(JL_PAP->CON & (1u << 7)); n++) { }   /* ~45 us */
@@ -222,6 +264,9 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
     } else
 #endif
         shift_latch(pbuf[showing][p][r], a, 0u);
+#if CPU_CAP
+    shift_ticks = (uint16_t)((shift_ticks * 7u + JL_TIMER0->CNT) >> 3);
+#endif
 
     unsigned cur = p;
     rows_scanned++;
@@ -241,7 +286,7 @@ AT_VOLATILE_RAM_CODE ___interrupt static void led_isr(void)
         pap_sent = 1;
     }
 #endif
-    light(a, cur);                                  /* light the row */
+    light(a, cur, pads[cur]);                       /* light the row */
 }
 #endif
 /* ---------------------------------------------------------------------------------------------------- */
@@ -311,6 +356,16 @@ void display_init(void)
         if (use_pap && (io >= IO_PORTA_09)) continue;   /* the parallel port's */
         out_pin(io, 0);
     }
+#if !PAP_BOARD
+    /* as the stock firmwares of these boards set them up: the fast lines (clock, latch, enable, colour data)
+       with the port's strong drive, and PA12, PB6 and PB7 held low (113 left both as the chip starts them;
+       the 32 x 16's data lines, which change at every column, may need the strength) */
+    static const uint8_t fast[] = { IO_PORTA_02, IO_PORTA_03, IO_PORTA_05, IO_PORTC_00, IO_PORTC_01, IO_PORTC_02 };
+    for (unsigned i = 0; i < sizeof fast; i++) gpio_set_hd(fast[i], 1);
+    out_pin(IO_PORTA_12, 0);
+    out_pin(IO_PORTB_06, 0);
+    out_pin(IO_PORTB_07, 0);
+#endif
     addr_mask = ((1u << bits) - 1u) << shift;
     for (unsigned r = 0; r < SCAN; r++) {
         unsigned addr = (BOARD_FAMILY == 23 && r >= 16u) ? r + 8u : r;   /* 48 x 24: rows 16-23 at 24-31 */
@@ -376,6 +431,7 @@ int display_show(const uint8_t fb[BOARD_H][BOARD_W][3])
             }
         }
     if (NBUF > 1u) pending = 1;
+    update_pads();                                  /* follows the measured shift and the brightness */
     return 1;
 }
 
