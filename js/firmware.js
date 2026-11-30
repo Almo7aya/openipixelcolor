@@ -3,17 +3,17 @@
 // different file (the build on this computer, any .bin) can be chosen instead. Each install: 12 KB blocks
 // that must each be confirmed, the restart, connect again, check the version. Also the flash self-test and
 // the update notice.
-import { $, $$, el, on, emit, store, kb } from "./core.js?v=3d8b9ab";
-import { CMD, packet, u32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
-         fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js?v=3d8b9ab";
+import { $, $$, el, on, emit, store, kb } from "./core.js?v=d1c7ae4";
+import { CMD, packet, u32, rd32, crc32, sameBytes, fwVersionOf, healthText, versionLevel, newerVersion,
+         fwEncode, fwDecode, hasImageHeader, OTA_CHUNK } from "./protocol.js?v=d1c7ae4";
 import { panel, rawSend, send, idle, reconnect, disconnect, refreshStatus, connect, supported,
-         checkAdvertisedIds, writePanel, onNotification } from "./ble.js?v=3d8b9ab";
-import { size, sizeText } from "./size.js?v=3d8b9ab";
-import { toast, toastError } from "./toast.js?v=3d8b9ab";
-import { dialog, dlgButton, dlgFacts } from "./dialog.js?v=3d8b9ab";
-import { jlUpdate } from "./jlota.js?v=3d8b9ab";
-import { pullUpdate } from "./pullota.js?v=3d8b9ab";
-import { readUfw, ufwHeader } from "./jlufw.js?v=3d8b9ab";
+         checkAdvertisedIds, writePanel, onNotification } from "./ble.js?v=d1c7ae4";
+import { size, sizeText } from "./size.js?v=d1c7ae4";
+import { toast, toastError } from "./toast.js?v=d1c7ae4";
+import { dialog, dlgButton, dlgFacts } from "./dialog.js?v=d1c7ae4";
+import { jlUpdate, JlUpdateError } from "./jlota.js?v=d1c7ae4";
+import { pullUpdate } from "./pullota.js?v=d1c7ae4";
+import { readUfw, ufwHeader } from "./jlufw.js?v=d1c7ae4";
 
 /* Boards: one build per firmware family (firmware/boards.json; latest.json lists them with their files).
    The family is the major number of the stock firmware (3.17 -> 3), or what openipixelcolor reports (ble.js).
@@ -347,19 +347,28 @@ async function jlSend(ufw) {
       server: panel.device.gatt, ufw,
       prepare: panel.custom ? null : () => writePanel(Uint8Array.of(0x04, 0x00, 0x02, 0xc0)),
       progress: (done, total) => { prog.max = total; prog.value = done; emit("install-progress", { done, total }); },
-      log: (m) => console.log(m),
+      log: (m) => { console.log(m); log(m); },        /* in the install log too: reports say what the panel did */
     });
   } catch (e) {
     if (e.name === "SecurityError" || e.name === "NotFoundError")
       throw new Error("The page can't reach the panel's update service: disconnect, connect again and pick the panel in the list, then install.");
+    if (e instanceof JlUpdateError && panel.custom) await updateNote();
     /* the known problem (issue #1): the panel's flash chip ignores how JieLi's update code erases the start of
-       the other half, so the check fails every time; trying again doesn't help */
+       the other half, so the check fails every time; trying again (more slowly, in rescue mode: tried) doesn't help */
     if (panel.custom && /error in the data it received/.test(e.message))
       throw new Error(`${e.message} On some JieLi panels openipixelcolor can't install updates yet: their flash ` +
         "chip ignores how JieLi's update code erases it (issue #1 on GitHub). Trying again won't help; the panel keeps " +
         "running the version it has.");
     throw e;
   }
+}
+
+/* openipixelcolor on a JieLi board keeps the update library's own code for an update that failed (health
+   reply, exception type 0xD2: firmware-jieli/src/oipc_main.c): into the install log, for reports */
+async function updateNote() {
+  const h = await rawSend(packet(CMD.DIAG), 4000).catch(() => null);
+  if (h && h.length >= 12 && h[7] === 0xd2)
+    log(`The panel's code for it: 0x${rd32(h, 8).toString(16).padStart(8, "0")}`);
 }
 
 /* Boards whose panel pulls the .ufw piece by piece over the command service (update "pull", the 192 x 32:

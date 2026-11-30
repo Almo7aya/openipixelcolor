@@ -10,7 +10,8 @@
 //  3. Update (two banks): target info (0x03), the bytes of the file the panel asks to check (0xE1, 0xE2),
 //     enter update mode (0xE3), then the panel asks for the file piece by piece (0xE8 total, 0xE5 offset+length,
 //     0xE5 0/0 = done), result (0xE6: 0 done, 0x80 one more round from 0xE3), restart (0xE7).
-import { e1 } from "./jl/e1.js?v=3d8b9ab";
+import { e1 } from "./jl/e1.js?v=d1c7ae4";
+import { ufwHeader } from "./jlufw.js?v=d1c7ae4";
 
 export const JL_SVC = 0xae00;
 const WR = 0xae01, NT = 0xae02;
@@ -25,7 +26,9 @@ const E6_TEXT = { 1: "the panel found an error in the data it received", 2: "the
   3: "the file's key doesn't match the panel", 4: "the panel says the file is damaged", 5: "the file is for another kind of panel",
   6: "a length was wrong", 7: "the panel couldn't read its flash", 8: "the panel timed out", 9: "the panel already has this file" };
 
-export class JlUpdateError extends Error {}
+export class JlUpdateError extends Error {
+  constructor(message, result = null) { super(message); this.result = result; }   /* result: 0xE6's code */
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -199,13 +202,23 @@ class Rcsp {
  *   prepare   async () => {}: sent before the update starts (the panel's own "get ready" command)
  *   progress  (done, total) => {}
  *   log       (text) => {}
+ *   careful   each write waits for the panel's Bluetooth to confirm it (slower; for a panel that found an
+ *             error in what it received)
  * Resolves when the panel has the file and restarts; throws JlUpdateError with a sentence for people.
  */
-export async function jlUpdate({ server, ufw, prepare, progress, log }) {
+export async function jlUpdate({ server, ufw, prepare, progress, log, careful = false }) {
   const svc = await server.getPrimaryService(JL_SVC);
   const wr = await svc.getCharacteristic(WR), nt = await svc.getCharacteristic(NT);
   await nt.startNotifications();
   const r = new Rcsp(wr, nt, log);
+  if (careful && wr.properties.write) r.withResponse = true;
+  // which parts of the file the panel reads (a .ufw holds one flash image per kind of flash chip): logged at
+  // the end, so a report says which image a panel took
+  const parts = ufwHeader(ufw)?.entries ?? [];
+  const partOf = (o) => parts.find((e) => o >= e.off && o < e.off + e.size)?.name ?? `0x${o.toString(16)}`;
+  const reads = new Map();
+  let biggest = 0;
+  const noteRead = (o, n) => { const k = partOf(o); reads.set(k, (reads.get(k) || 0) + n); biggest = Math.max(biggest, n); };
   try {
     await r.auth();
     const info = parseTargetInfo(await r.cmd(0x03, [0xff, 0xff, 0xff, 0xff, 0x00]));
@@ -217,6 +230,7 @@ export async function jlUpdate({ server, ufw, prepare, progress, log }) {
     const e1r = await r.cmd(0xe1);
     const off = e1r.length >= 6 ? u32(e1r, 0) : 0, len = e1r.length >= 6 ? u16(e1r, 4) : 0;
     if (off + len > ufw.length) throw new JlUpdateError("The panel asked to check more than the file holds.");
+    if (len) log?.(`Update service: the panel checks ${len} bytes of ${partOf(off)} (at ${off})`);
     const e2r = await r.cmd(0xe2, off || len ? ufw.subarray(off, off + len) : [0]);
     if (e2r[0] !== 0) throw new JlUpdateError(`The panel won't take this file: ${E2_TEXT[e2r[0]] || `reason ${e2r[0]}`}.`);
 
@@ -232,6 +246,7 @@ export async function jlUpdate({ server, ufw, prepare, progress, log }) {
           if (op === 0xe8) {                            // total size (and how much it has)
             total = p.length >= 4 ? u32(p, 0) || total : total;
             base = p.length >= 8 ? u32(p, 4) : 0;
+            log?.(`Update service: ${total} bytes to send${base ? `, from ${base}` : ""}`);
             sent = 0;
             r.reply(op, sn).catch(reject);
             progress?.(base, total);
@@ -241,6 +256,7 @@ export async function jlUpdate({ server, ufw, prepare, progress, log }) {
             if (!o && !n) { clearTimeout(timer); r.reply(op, sn).then(resolve, reject); return; }
             if (o + n > ufw.length) { clearTimeout(timer); reject(new JlUpdateError("The panel asked for more than the file holds.")); return; }
             r.reply(op, sn, ufw.subarray(o, o + n)).catch(reject);
+            noteRead(o, n);
             sent += n;
             progress?.(Math.min(base + sent, total), total);
             arm();
@@ -263,11 +279,12 @@ export async function jlUpdate({ server, ufw, prepare, progress, log }) {
         log?.("Update service: done, the panel restarts");
         return;
       }
-      if (e6r[0] !== 0x80) throw new JlUpdateError(`The update failed: ${E6_TEXT[e6r[0]] || `reason ${e6r[0]}`}.`);
+      if (e6r[0] !== 0x80) throw new JlUpdateError(`The update failed: ${E6_TEXT[e6r[0]] || `reason ${e6r[0]}`}.`, e6r[0]);
       log?.("Update service: one more round");
     }
     throw new JlUpdateError("The update didn't finish.");
   } finally {
+    if (reads.size) log?.(`Update service: the panel read ${[...reads].map(([k, n]) => `${k} (${n} bytes)`).join(", ")}, in pieces of up to ${biggest} bytes${r.withResponse ? ", each write confirmed" : ""}`);
     r.close();
     nt.stopNotifications().catch(() => {});
   }

@@ -1,18 +1,18 @@
 // The animation maker: frames from files, the frame editor or a generator -> colours reduced and packed
 // (anim-codec.js) -> a preview decoded exactly like the panel plays it -> saved on the panel (library.js).
-import { $, $$, el, on, emit, store, segmented, fillSelect, kb } from "../core.js?v=3d8b9ab";
-import { pix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=3d8b9ab";
-import { panel } from "../ble.js?v=3d8b9ab";
-import { size } from "../size.js?v=3d8b9ab";
-import { toast, toastError } from "../toast.js?v=3d8b9ab";
-import { uploadAnimation, ready as libReady, goToLibrary, libraryState } from "../library.js?v=3d8b9ab";
-import OPA from "./anim-codec.js?v=3d8b9ab";
-import { readFiles, fitFrames, thumbOf, MAX_SOURCE_FRAMES } from "./import.js?v=3d8b9ab";
-import { PixelCanvas, PALETTE } from "./pixelcanvas.js?v=3d8b9ab";
-import { FORMULAS, MOTIONS, formulaFrames, emojiFrames } from "./generators.js?v=3d8b9ab";
-import { SCENE_LIST, BACKDROPS, sceneFrames, sceneColor } from "./scenes3d.js?v=3d8b9ab";
-import { ILLUSIONS, illusionFrames, illusionNote } from "./illusions.js?v=3d8b9ab";
-import { PIC_EFFECTS, pictureFrames } from "./picfx.js?v=3d8b9ab";
+import { $, $$, el, on, emit, store, segmented, fillSelect, kb } from "../core.js?v=d1c7ae4";
+import { pix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=d1c7ae4";
+import { panel } from "../ble.js?v=d1c7ae4";
+import { size } from "../size.js?v=d1c7ae4";
+import { toast, toastError } from "../toast.js?v=d1c7ae4";
+import { uploadAnimation, ready as libReady, goToLibrary, libraryState } from "../library.js?v=d1c7ae4";
+import OPA from "./anim-codec.js?v=d1c7ae4";
+import { readFiles, fitFrames, thumbOf, MAX_SOURCE_FRAMES } from "./import.js?v=d1c7ae4";
+import { PixelCanvas, PALETTE } from "./pixelcanvas.js?v=d1c7ae4";
+import { FORMULAS, MOTIONS, formulaFrames, emojiFrames } from "./generators.js?v=d1c7ae4";
+import { SCENE_LIST, BACKDROPS, sceneFrames, sceneColor } from "./scenes3d.js?v=d1c7ae4";
+import { ILLUSIONS, illusionFrames, illusionNote } from "./illusions.js?v=d1c7ae4";
+import { PIC_EFFECTS, pictureFrames } from "./picfx.js?v=d1c7ae4";
 
 const A = { src: "file", fileSrc: null, lastFiles: null, enc: null, encFrames: null, nameAuto: true, uploading: false, pic: null };
 

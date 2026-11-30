@@ -1,12 +1,12 @@
 // A still picture: any image file, cut or fitted to the panel's size, shown on the panel preview, sent with 0xF103.
 // (Moving pictures go to the animation maker: they need the panel's animation store.)
-import { $, on, emit, segmented } from "../core.js?v=3d8b9ab";
-import { CMD } from "../protocol.js?v=3d8b9ab";
-import { send, act } from "../ble.js?v=3d8b9ab";
-import { pix, drawMirror, claimMirror, mirrorNote, mirrorOwner } from "../mirror.js?v=3d8b9ab";
-import { toast } from "../toast.js?v=3d8b9ab";
-import { readFiles, fitFrames } from "./import.js?v=3d8b9ab";
-import { size, sizeText } from "../size.js?v=3d8b9ab";
+import { $, on, emit, segmented } from "../core.js?v=d1c7ae4";
+import { CMD } from "../protocol.js?v=d1c7ae4";
+import { send, act } from "../ble.js?v=d1c7ae4";
+import { pix, drawMirror, claimMirror, mirrorNote, mirrorOwner } from "../mirror.js?v=d1c7ae4";
+import { toast } from "../toast.js?v=d1c7ae4";
+import { readFiles, fitFrames } from "./import.js?v=d1c7ae4";
+import { size, sizeText } from "../size.js?v=d1c7ae4";
 
 const P = { src: null, name: "", frames: 0, fit: "cover", rgb: null };
 

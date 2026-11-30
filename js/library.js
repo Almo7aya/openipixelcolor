@@ -1,16 +1,16 @@
 // Animations stored on the panel (cmds 0xF10C-0xF111, docs/PROTOCOL.md): list, names, play, delete, speed,
 // and the upload used by Create. Thumbnails and names of animations sent from this browser are remembered
 // by checksum, so the list can show them.
-import { $, el, on, emit, store, kb } from "./core.js?v=3d8b9ab";
-import { CMD, MODE, u32, rd32 } from "./protocol.js?v=3d8b9ab";
-import { panel, send, act, refreshSoon } from "./ble.js?v=3d8b9ab";
-import { toast, toastError } from "./toast.js?v=3d8b9ab";
-import { setAnimNamer } from "./device.js?v=3d8b9ab";
-import { putAnim, getAnim } from "./idb.js?v=3d8b9ab";
-import { previewInto } from "./animpreview.js?v=3d8b9ab";
-import { readPreview, READBACK_LEVEL } from "./readback.js?v=3d8b9ab";
-import { thumbOf } from "./create/import.js?v=3d8b9ab";
-import OPA from "./create/anim-codec.js?v=3d8b9ab";
+import { $, el, on, emit, store, kb } from "./core.js?v=d1c7ae4";
+import { CMD, MODE, u32, rd32 } from "./protocol.js?v=d1c7ae4";
+import { panel, send, act, refreshSoon } from "./ble.js?v=d1c7ae4";
+import { toast, toastError } from "./toast.js?v=d1c7ae4";
+import { setAnimNamer } from "./device.js?v=d1c7ae4";
+import { putAnim, getAnim } from "./idb.js?v=d1c7ae4";
+import { previewInto } from "./animpreview.js?v=d1c7ae4";
+import { readPreview, READBACK_LEVEL } from "./readback.js?v=d1c7ae4";
+import { thumbOf } from "./create/import.js?v=d1c7ae4";
+import OPA from "./create/anim-codec.js?v=d1c7ae4";
 
 const FW_MIN = 18, ALL = 0xFF, KEEP = 0xFE;
 const PREPARING = "The panel is getting its animation storage ready (the first start after the update erases its extra memory chip). This takes up to a minute.";

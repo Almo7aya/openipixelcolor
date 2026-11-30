@@ -2,10 +2,10 @@
 // back, 10 bytes a request (0xF112, firmware 101 and later). Small files are read whole, so they move and the
 // panel preview can play them; for bigger ones only the colours and the first frame (decoded like the
 // player). Runs in the background, one request at a time between everything else.
-import { CMD, u32 } from "./protocol.js?v=3d8b9ab";
-import { panel, send } from "./ble.js?v=3d8b9ab";
-import { putAnim } from "./idb.js?v=3d8b9ab";
-import OPA from "./create/anim-codec.js?v=3d8b9ab";
+import { CMD, u32 } from "./protocol.js?v=d1c7ae4";
+import { panel, send } from "./ble.js?v=d1c7ae4";
+import { putAnim } from "./idb.js?v=d1c7ae4";
+import OPA from "./create/anim-codec.js?v=d1c7ae4";
 
 export const READBACK_LEVEL = 101;
 const WHOLE_MAX = 2048;                                  // read files up to this size completely (~200 requests)

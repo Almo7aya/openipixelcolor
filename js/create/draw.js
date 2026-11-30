@@ -1,13 +1,13 @@
 // Draw: a canvas the panel's size. With live painting on, the first stroke puts the whole drawing on the
 // panel (0xF103) and every stroke after that sends only the changed LEDs (0xF105, up to 47 per packet).
 // The drawing is kept in this browser, one per panel size.
-import { $, el, on, store, segmented } from "../core.js?v=3d8b9ab";
-import { CMD, MODE } from "../protocol.js?v=3d8b9ab";
-import { panel, send, act } from "../ble.js?v=3d8b9ab";
-import { pix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=3d8b9ab";
-import { size } from "../size.js?v=3d8b9ab";
-import { toast, toastError } from "../toast.js?v=3d8b9ab";
-import { PixelCanvas, PALETTE } from "./pixelcanvas.js?v=3d8b9ab";
+import { $, el, on, store, segmented } from "../core.js?v=d1c7ae4";
+import { CMD, MODE } from "../protocol.js?v=d1c7ae4";
+import { panel, send, act } from "../ble.js?v=d1c7ae4";
+import { pix, drawMirror, claimMirror, mirrorNote } from "../mirror.js?v=d1c7ae4";
+import { size } from "../size.js?v=d1c7ae4";
+import { toast, toastError } from "../toast.js?v=d1c7ae4";
+import { PixelCanvas, PALETTE } from "./pixelcanvas.js?v=d1c7ae4";
 
 let frame = new Uint8Array(32 * 32 * 3), w = 32, h = 32;
 const undo = [];

@@ -48,7 +48,9 @@ export const newerVersion = (a, b) => versionLevel(a) > versionLevel(b);
 export function healthText(d) {
   const mode = d[5], exc = d[7], addr = rd32(d, 8), up = rd32(d, 12);
   const upText = up < 120 ? `${up} s` : up < 7200 ? `${Math.round(up / 60)} min` : `${Math.round(up / 3600)} h`;
-  const last = exc ? `; an earlier crash was at 0x${addr.toString(16).padStart(8, "0")}` : "";
+  const hex = `0x${addr.toString(16).padStart(8, "0")}`;
+  /* 0xD2 (JieLi boards): the update library's code for the last update that failed, with the flash layout */
+  const last = exc === 0xd2 ? `; the last update stopped with ${hex}` : exc ? `; an earlier crash was at ${hex}` : "";
   if (mode === 1) return "Rescue mode (button held while switching on): only firmware install works";
   if (mode === 2) return `Rescue mode: it kept crashing at start-up${last}. Install a working firmware`;
   return `Running for ${upText}${last}`;
