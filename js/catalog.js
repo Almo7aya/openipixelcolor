@@ -1,6 +1,6 @@
 // Names of what the firmware can show, in its own order (firmware/src/app/effects.c, fx_*.c, clockface.c,
 // clockface2.c and clockface3.c). New ones go at the end: the panel saves the number.
-import { size } from "./size.js?v=482e553";
+import { size } from "./size.js?v=3d8b9ab";
 
 export const EFFECTS = ["Plasma", "Fire", "Matrix rain", "Starfield", "Game of Life", "Fireworks", "Ripples", "Sparkles",
   "Rainbow swirl", "Tunnel", "Snake", "Pong", "Bouncing balls", "Equalizer",
