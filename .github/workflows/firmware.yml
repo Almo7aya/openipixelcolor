@@ -113,14 +113,6 @@ jobs:
           /tmp/oipc-erase-test
           python3 firmware-jieli/tests/ota_recovery_test.py
 
-      # Verify the pinned SDK's experimental hook on PRs only. Never collect
-      # or publish the lab-only .ufw produced here.
-      - name: JieLi experimental OTA link check
-        if: github.event_name == 'pull_request'
-        run: |
-          python3 -I firmware-jieli/build.py --sdk /opt/jieli/fw-AC63_BT_SDK --toolchain /opt/jieli/toolchain \
-              --board tr2311r002 --version ${{ steps.version.outputs.version }} --experimental-ota-erase --out /tmp/oipc-ota-experiment
-
       - name: Simulator tests
         working-directory: tools/sim
         run: |
@@ -275,7 +267,14 @@ jobs:
           python3 tools/ci/stamp_site.py site "${GITHUB_SHA::7}"
           find site -type f | sort
 
+      - name: Upload fork Pages artifact
+        if: github.repository == 'almo0aya/openipixelcolor'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
       - name: Push to gh-pages
+        if: github.repository != 'almo0aya/openipixelcolor'
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -293,3 +292,19 @@ jobs:
           if git diff --cached --quiet; then echo "the page is up to date"; exit 0; fi
           git commit --quiet -m "Web UI from ${GITHUB_SHA::7}${TAG:+, firmware $TAG}"
           git push --quiet origin gh-pages
+
+  fork-pages:
+    name: Deploy experimental fork to Pages
+    needs: publish
+    if: github.repository == 'almo0aya/openipixelcolor' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

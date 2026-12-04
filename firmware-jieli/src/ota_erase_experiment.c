@@ -1,4 +1,4 @@
-/* EXPERIMENTAL, not in normal builds. The pinned SDK's download_loop bitcode
+/* EXPERIMENTAL, enabled for JieLi test builds. The pinned SDK's download_loop bitcode
  * calls these functions in place of its unchecked app-bank erase/write calls.
  * This cannot be installed on an already OTA-locked device by itself.
  * Rewriting a sector shared with uboot is not power-loss safe. Never use a

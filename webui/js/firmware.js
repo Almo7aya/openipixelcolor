@@ -63,26 +63,16 @@ const familyName = (f) => (boardFor(f) ? boardName(boardFor(f)) : `stock ${f}.x`
 /* the connected panel's board, for other views (Storage draws the memory by it) */
 export const connectedBoard = () => (panel.chWrite ? panelBoard() : null);
 const fitsModel = (b) => !!b && (b.models || []).includes(panel.type);
-/* JieLi panels on their stock firmware: installing openipixelcolor is paused. It installs (the stock firmware
-   writes it into the empty half of the flash), but on many of these panels nothing can be installed after it,
-   not even the vendor's firmware: JieLi's update code erases the start of the other half with a command (page
-   erase, 0x81) their flash chips ignore, so every later update fails its check, and getting the panel back
-   takes a USB programmer (issue #1). Panels already running openipixelcolor can still try updates: a failed
-   one leaves them as they are. The debug menu's switch for unreleased boards lifts the pause on this page. */
-const JIELI_PAUSED = true;
-const ISSUE_1 = "https://github.com/Almo7aya/openipixelcolor/issues/1";
-const jieliPaused = (b) => JIELI_PAUSED && isJieli(b) && !panel.custom && !unreleased;
 const canInstall = () => {
   const b = panelBoard();
   if (b && !released(b)) return false;
-  if (b && jieliPaused(b)) return false;
   if (panel.custom) return true;
   return fitsModel(b) && (!b.ids || panel.ids === b.ids);
 };
 /* a stock panel whose family other models share, not checked yet: the board to check it for ("other", stored
    by earlier versions of the page when the check found nothing, counts as not checked) */
 const idsToCheck = () => {
-  const b = panel.custom || jieliPaused(panelBoard()) ? null : panelBoard();
+  const b = panel.custom ? null : panelBoard();
   return fitsModel(b) && released(b) && b.ids && panel.ids !== b.ids ? b : null;
 };
 const idsOf = (b) => { const [c, p] = b.ids.split("/"); return { cid: [Number(c.slice(0, 2)), Number(c.slice(2))], pid: Number(p) }; };
@@ -103,7 +93,7 @@ function riskConfirm(b, onClose, build = true) {
       title: "This panel hasn't been tested",
       text: (build ? "The build for this panel was made from what its own firmware does, but nobody has tried it on " +
         "one yet. " : "Nobody has installed firmware on this kind of panel from this page yet. ") +
-        (isJieli(b) ? "If it doesn't start, getting the panel back takes JieLi's USB updater (a small " +
+        (isJieli(b) ? "The JieLi OTA fix is experimental; Bluetooth recovery of already stuck panels is unverified. A failed or interrupted update may require JieLi's USB updater (a small " +
         "programming tool) and the vendor's firmware." : "If it doesn't start, the panel may not be recoverable: " +
         "these panels have no programming port."),
       body: [
@@ -188,26 +178,8 @@ function showNotSupported() {
   nopeShown = true;
   const b = idsToCheck();
   if (b) checkIdsDialog(b);
-  else if (jieliPaused(panelBoard())) pausedDialog(panelBoard());
   else notSupportedDialog(panelInfo());
 }
-function pausedDialog(b, onClose) {
-  const close = dlgButton("Close", () => d.close());
-  const d = dialog({
-    tone: "warn",
-    icon: "warn",
-    title: "Installing on this panel is paused",
-    text: ["openipixelcolor installs on this panel, but on many of these panels nothing can be installed after " +
-      "it, not even the panel's own firmware: JieLi's update code erases part of the flash in a way their flash " +
-      "chips ignore. Getting such a panel back takes a USB programmer.",
-      "Installing stays off until that's fixed. Follow issue #1 on GitHub for news."],
-    body: [dlgFacts([["Panel", boardName(b)], ["Firmware", `Stock ${panel.version || "?"}`]])],
-    actions: [close, dlgButton("Issue #1 on GitHub", () => d.close(), { primary: true, href: ISSUE_1, icon: "i-github" })],
-    focus: close,
-    onClose,
-  });
-}
-
 /* Releases: the CI puts the latest one next to the hosted page (firmware/latest.json + the update file).
    Served by webui/serve.py on this computer, the page reads the hosted copy instead (GitHub Pages allows
    that) and also offers the local build (firmware/build/fw.ota.bin). */
@@ -357,7 +329,7 @@ async function jlSend(ufw) {
        the other half, so the check fails every time; trying again (more slowly, in rescue mode: tried) doesn't help */
     if (panel.custom && /error in the data it received/.test(e.message))
       throw new Error(`${e.message} On some JieLi panels openipixelcolor can't install updates yet: their flash ` +
-        "chip ignores how JieLi's update code erases it (issue #1 on GitHub). Trying again won't help; the panel keeps " +
+        "chip ignores how JieLi's update code erases it (issue #1 on GitHub). The legacy updater may still be unable to install a fix; the panel may keep " +
         "running the version it has.");
     throw e;
   }
@@ -402,7 +374,6 @@ async function guard(onOff) {
    it. Resolves to { ok, error }. */
 export async function runInstall(rounds) {
   if (!panel.chWrite || !fw.data || panel.busy) return { ok: false, error: "The panel isn't ready for an install." };
-  if (jieliPaused(panelBoard())) return { ok: false, error: "Installing on JieLi panels with their stock firmware is paused (issue #1 on GitHub). Nothing was installed." };
   if (!canInstall()) return { ok: false, error: `This panel isn't supported yet (${panelText(panelInfo())}). Nothing was installed.` };
   if (fw.family != null && panel.family != null && fw.family !== panel.family)
     return { ok: false, error: `This file is for another panel (${familyName(fw.family)}); this one is ${familyName(panel.family)}. Nothing was installed.` };
@@ -482,7 +453,7 @@ function render() {
   else if (!canInstall()) {
     const check = idsToCheck();
     status = check ? "Check which model this panel is."
-      : jieliPaused(panelBoard()) ? "Installing on this panel is paused." : "This panel isn't supported yet.";
+      : "This panel isn't supported yet.";
     $("#fwWhy").textContent = check ? "Check the model" : "Details";
   }
   else if (fw.source === "file" && fw.data && fw.family != null && panel.family != null && fw.family !== panel.family)

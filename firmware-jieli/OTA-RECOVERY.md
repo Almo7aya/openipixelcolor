@@ -1,8 +1,7 @@
 # JieLi OTA lockout: investigation and experimental fix
 
 **Do not flash the experimental build on customer panels.** It does not
-bootstrap itself onto devices already stuck on 109–114. Keep the WebUI's
-initial-install pause and existing release safeguards in place.
+bootstrap itself onto devices already stuck on 109–114. The draft enables ordinary builds and removes the WebUI's initial-install pause for testing. Flash write protection and verification remain in place.
 
 ## What the SDK actually does
 
@@ -68,14 +67,14 @@ and preserve the boot record. Do not bypass integrity verification or send
 arbitrary reserve-area erase requests. A USB recovery route remains necessary
 as a fallback until a Bluetooth bootstrap has been demonstrated.
 
-## Lab-only firmware experiment
+## Experimental firmware fix
 
-The new opt-in build uses an exact-hash-checked patch of the pinned
+The new default JieLi build uses an exact-hash-checked patch of the pinned
 download_loop bitcode. The original SDK archive is untouched. The patch
 routes only the normal dual-bank app writes/erases through a shim, verifies
 physical flash readback, rejects writes that would require a 0-to-1
 transition, and refuses to report success when the final boot record is not
-actually written. The normal build does not use these changes.
+actually written. All JieLi builds now use these changes for testing.
 
 The erase shim tries native page erase, then groups the affected bytes into
 one read/modify/erase/restore operation per physical sector, preserving every
@@ -88,13 +87,12 @@ overriding that protection.
 **Power loss between a shared-sector erase and restoration can corrupt
 uboot.** No RAM-only implementation can make that operation atomic. A
 failed restore is detected but may already have damaged the bootloader.
-This is why the experiment is off by default, its filename is prefixed
-EXPERIMENTAL-, and it must never be distributed automatically.
+For this draft, normal builds include the experiment and the fork publishes it for testing. Do not treat it as production-ready.
 
 Build only on a development machine:
 
     python3 -I firmware-jieli/build.py --board tr2311r002 --version 115 \
-        --experimental-ota-erase --out /tmp/oipc-lab
+        --out /tmp/oipc-lab
 
 The draft must not be merged as a recovery release based on these tests
 alone. Before any customer test:
@@ -110,8 +108,7 @@ alone. Before any customer test:
    48 x 24; the UART-backed 192 x 32 must be tested separately.
 4. Record actual updater status, raw boot records, and readback CRCs.
    Do not test interrupted power on a panel without hardware recovery.
-5. Do not remove the install pause until both a safe long-term solution
-   and a viable recovery path for existing devices have been validated.
+5. Do not merge or promote the experimental deployment as production-ready until both a safe long-term solution and a viable recovery path for existing devices have been validated.
 
 ## Automated checks
 
