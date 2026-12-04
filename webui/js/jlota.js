@@ -37,14 +37,26 @@ const u16 = (p, o) => (p[o] << 8) | p[o + 1];
 
 /** the target info list: version, two banks, update pending */
 export function parseTargetInfo(p) {
-  const info = { version: null, dualBank: false, needLoader: false, mandatory: false };
+  const info = {
+    protocolVersion: null, deviceVersion: null, bootloaderVersion: null,
+    firmwareVersion: null, dualBank: null, needLoader: null, mandatory: null,
+    sdkType: null, maxMtu: null, md5GameSupport: null,
+  };
   for (let i = 0; i + 1 < p.length;) {
     const L = p[i];
-    if (L === 0) break;
+    if (L < 2 || i + 1 + L > p.length) break;
     const T = p[i + 1], V = p.subarray(i + 2, i + 1 + L);
-    if (T === 0x05 && V.length >= 2) info.version = u16(V, 0);
-    if (T === 0x08 && V.length >= 1) { info.dualBank = V[0] === 1; info.needLoader = V[1] === 1; }
+    if (T === 0x00 && V.length >= 1) info.protocolVersion = V[0];
+    if (T === 0x05 && V.length >= 1) info.deviceVersion = V[0];
+    if (T === 0x07 && V.length >= 2) info.bootloaderVersion = u16(V, 0);
+    if (T === 0x06 && V.length >= 1) info.sdkType = V[0];
+    if (T === 0x08 && V.length >= 2) {
+      info.dualBank = V[0] === 1;
+      info.needLoader = V[1] === 1;
+    }
     if (T === 0x09 && V.length >= 1) info.mandatory = V[0] === 1;
+    if (T === 0x0d && V.length >= 4) info.maxMtu = { tx: u16(V, 0), rx: u16(V, 2) };
+    if (T === 0x13 && V.length >= 1) info.md5GameSupport = V[0] === 1;
     i += 1 + L;
   }
   return info;
@@ -192,6 +204,32 @@ class Rcsp {
     const body = new Uint8Array(2 + data.length);
     body[0] = status; body[1] = sn; body.set(data, 2);
     return this.send(packet(0x00, op, body));
+  }
+}
+
+/** Authenticate and read target info only. No E1-E8 OTA commands or prepare/reset. */
+export async function jlProbe({ server, log }) {
+  const svc = await server.getPrimaryService(JL_SVC);
+  const wr = await svc.getCharacteristic(WR), nt = await svc.getCharacteristic(NT);
+  await nt.startNotifications();
+  const r = new Rcsp(wr, nt, log);
+  try {
+    await r.auth();
+    const raw = await r.cmd(0x03, [0xff, 0xff, 0xff, 0xff, 0x00]);
+    const info = parseTargetInfo(raw);
+    // A missing or truncated TLV is unknown, not a report of single-bank mode.
+    let bankReported = false;
+    for (let i = 0; i + 1 < raw.length;) {
+      const len = raw[i];
+      if (!len || i + 1 + len > raw.length) break;
+      if (raw[i + 1] === 0x08 && len >= 3) bankReported = true;
+      i += 1 + len;
+    }
+    return { ...info, dualBank: bankReported ? info.dualBank : null,
+      needLoader: bankReported ? info.needLoader : null, raw: Array.from(raw) };
+  } finally {
+    r.close();
+    await nt.stopNotifications().catch(() => {});
   }
 }
 

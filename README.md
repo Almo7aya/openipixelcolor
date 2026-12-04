@@ -108,11 +108,11 @@ the one for the connected panel.
 | Panels for other apps | – | No |
 
 > [!CAUTION]
-> **Installing on the JieLi panels is paused.** It installs and runs, but on many of these panels nothing can be
-> installed after it, not even the stock firmware: JieLi's update code erases the start of the other half of the
-> flash with a command (page erase) their flash chips ignore, so every later update fails its check, and getting
-> the panel back takes a USB programmer. The web app doesn't offer it on JieLi panels with their stock firmware
-> until that's fixed ([issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1)).
+> **Experimental JieLi OTA fix — hardware testing only.** The initial-install pause has been removed
+> in this draft and the new updater is included in the firmware. Bluetooth-only recovery of devices
+> already stuck on the old updater has not been verified. A failed or interrupted shared-sector erase
+> may require a USB programmer. See [issue #1](https://github.com/Almo7aya/openipixelcolor/issues/1)
+> and [the recovery test plan](firmware-jieli/OTA-RECOVERY.md).
 
 > [!WARNING]
 > The untested builds were made from what each panel's own firmware does (for the MVSilicon boards: same chip

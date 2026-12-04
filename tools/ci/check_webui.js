@@ -53,6 +53,11 @@ for (const f of modules)
     if (!idSet.has(m[1])) fail(`${rel(f)}: no element with id "${m[1]}"`);
 for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) fail(`index.html: id "${id}" is used more than once`);
 
+/* Recovery lab must request the panel command service UUID 0x00FA (not 0xFA00). */
+const recovery = fs.readFileSync(path.join(dir, "js", "recovery.js"), "utf8");
+if (!recovery.includes("base(0x00fa)") || recovery.includes("base(0xfa00)"))
+  fail("js/recovery.js: app service UUID must be 0x00FA");
+
 /* linked files */
 for (const m of html.matchAll(/\b(?:href|src)="([^"#:]+)"/g)) if (!fs.existsSync(path.join(dir, m[1]))) fail(`index.html: ${m[1]} is missing`);
 const catalog = fs.readFileSync(path.join(dir, "js", "catalog.js"), "utf8");

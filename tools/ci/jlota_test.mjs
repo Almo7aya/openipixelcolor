@@ -2,7 +2,7 @@
 // (docs/OTHER-PANELS.md): the panel checks the page's authentication with E1, asks for the file in shuffled
 // blocks, checks every byte and answers in 20-byte notifications.   usage: node tools/ci/jlota_test.mjs
 import { e1 } from "../../webui/js/jl/e1.js";
-import { jlUpdate, parseTargetInfo } from "../../webui/js/jlota.js";
+import { jlUpdate, jlProbe, parseTargetInfo } from "../../webui/js/jlota.js";
 
 const KEY = Uint8Array.of(0x06, 0x77, 0x5f, 0x87, 0x91, 0x8d, 0xd4, 0x23, 0x00, 0x5d, 0xf1, 0xd8, 0xcf, 0x0c, 0x14, 0x2b);
 const ADDR = Uint8Array.of(0x11, 0x22, 0x33, 0x33, 0x22, 0x11);
@@ -11,7 +11,7 @@ const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const fail = (msg) => { console.error("FAIL:", msg); process.exit(1); };
 
 function makePanel(ufw, { checkOff = 0x40, checkLen = 0x30, block = 500, rounds = 1, e2 = 0, e6 = 0 } = {}) {
-  const st = { auth: 0, r2: null, buf: new Uint8Array(0), sn: 0x40, got: new Set(), rounds, prepared: false };
+  const st = { auth: 0, r2: null, buf: new Uint8Array(0), sn: 0x40, got: new Set(), rounds, prepared: false, commands: [] };
   const listeners = new Set();
   const notify = (bytes) => {                               // in 20-byte notifications, like a small link
     for (let o = 0; o < bytes.length; o += 20) {
@@ -45,8 +45,9 @@ function makePanel(ufw, { checkOff = 0x40, checkLen = 0x30, block = 500, rounds 
       ask();
       return;
     }
+    st.commands.push(op);
     const sn = body[0], p = body.subarray(1);
-    if (op === 0x03) answer(op, sn, [2, 0x00, 0x01, 3, 0x05, 0x17, 0x0b, 4, 0x08, 1, 0, 0, 4, 0x09, 0, 0, 0]);
+    if (op === 0x03) answer(op, sn, [2, 0x00, 0x20, 2, 0x05, 0x00, 3, 0x08, 1, 0, 2, 0x09, 0]);
     else if (op === 0xe1) answer(op, sn, [0, 0, checkOff >> 8, checkOff & 255, 0, checkLen]);
     else if (op === 0xe2) {
       if (!st.prepared) fail("no prepare command before 0xE2");
@@ -116,8 +117,21 @@ async function run(name, opts, expectError, { careful = false, result } = {}) {
   console.log(`ok  ${name}`);
 }
 
-const info = parseTargetInfo(Uint8Array.of(2, 0x00, 0x01, 3, 0x05, 0x17, 0x0b, 4, 0x08, 1, 0, 0, 4, 0x09, 1, 0, 0));
-if (info.version !== 0x170b || !info.dualBank || !info.mandatory) fail("target info");
+const info = parseTargetInfo(Uint8Array.of(
+  2, 0x00, 0x20, 2, 0x05, 0x00, 2, 0x06, 0x01,
+  3, 0x08, 0x01, 0x00, 2, 0x09, 0x00,
+  5, 0x0d, 0x00, 0x80, 0x02, 0x1c,
+));
+if (info.protocolVersion !== 0x20 || info.deviceVersion !== 0 || info.firmwareVersion !== null ||
+    info.sdkType !== 1 || info.maxMtu?.tx !== 128 || info.maxMtu?.rx !== 540 ||
+    !info.dualBank || info.needLoader || info.mandatory) fail("target info attribute decoding");
+const probePanel = makePanel(new Uint8Array(0));
+const probe = await jlProbe({ server: probePanel.server });
+if (!probe.dualBank || probe.needLoader || probe.protocolVersion !== 0x20 ||
+    probe.deviceVersion !== 0 || probe.firmwareVersion !== null ||
+    !eq(probePanel.st.commands, [0x03]) || probePanel.st.prepared || probePanel.st.rebooted)
+  fail("probe must only read target info");
+console.log("ok  read-only probe");
 await run("update", {});
 await run("update in two rounds", { rounds: 2 });
 await run("panel refuses the file", { e2: 2 }, "doesn't fit");

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JieLi recovery lab</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:740px;margin:2rem auto;padding:0 1rem;color-scheme:light dark}button{font:inherit;padding:.6rem 1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid gray;padding:1rem;border-radius:8px}small{display:block}</style></head>
+<body><h1>JieLi recovery lab</h1>
+<p>Read-only diagnostics for a panel you own. This page sends version, health, panel-info and authenticated RCSP target-info queries only. No firmware upload, erase, reboot, bootloader jump or loader execution.</p>
+<p>Use Chrome or Edge over HTTPS. Disconnect the normal updater first. Existing failed-update diagnostics may disappear on reboot; collect them before any other test.</p>
+<button id="probe">Connect and collect report</button> <button id="copy" disabled>Copy report</button>
+<pre id="report">No device connected.</pre>
+<small>Bluetooth device names and IDs are intentionally excluded. A failed or missing service does not prove a recovery route exists or is impossible.</small>
+<p><a href="./">Back to openipixelcolor</a></p>
+<script type="module" src="js/recovery.js"></script></body></html>
