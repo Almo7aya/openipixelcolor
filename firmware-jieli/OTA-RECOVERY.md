@@ -121,3 +121,87 @@ The NOR simulator includes ignored page erase, native page erase, already
 erased flash, protected sector, ignored sector erase, failed restore, and
 invalid ranges. The recovery tests use synthetic packages, not stock code.
 These tests are not hardware verification.
+
+## Existing-panel recovery lab: three routes and stop conditions
+
+Collect the report from [the recovery lab](../webui/recovery.html) before trying
+another update or rebooting. It performs only version, health, panel-info,
+and authenticated RCSP target-info queries. It does not upload or start an
+update. The report excludes device names and Bluetooth IDs. Save it locally;
+for a UART-backed family 29 panel, AE00 may be absent by design.
+
+### A. Legacy-compatible UFW
+
+Use the exact original stock UFW if available (do not commit vendor files).
+Collect the D2 report while the failed update note is still in RAM. On the
+host, compare all available valid candidate files, for example the exact
+stock file and the fork build:
+
+    python3 -I firmware-jieli/tools/ota_recovery_batch.py \
+      firmware-jieli/boards/tr2311r002 candidates/*.ufw \
+      --stock-ufw original-stock.ufw --report report.json --assume-first-install
+
+Use --assume-first-install only if there has been exactly one successful
+update from the original factory image, not for a device with unknown
+history. An exact raw dump, if obtained independently, replaces stock
+mode and provides the actual active boot counter. The report can identify
+the variant and bank but cannot read the boot counter or flash contents.
+
+**Candidate-independent blocker:** in the pinned SDK's download_loop,
+the new boot record's 16-bit counter is always the active record's counter
+plus one. This counter is unrelated to the firmware's displayed version.
+The factory image made by ufw_pack uses counter zero, whose two encrypted
+bytes are 7c f8. After exactly one successful install the active bank
+counter is 1, so the next record must contain counter 2 (7e f8). A
+256-byte erase that truly did nothing leaves a required 0-to-1 transition
+at boot-record offset +6. Even a byte-identical app, CRC tuning or a
+custom linker layout cannot change this mandatory counter. Subsequent
+failed programming can only clear additional bits. This is a conditional
+proof, not a hardware observation; actual factory counter, active bank,
+and failed erase behavior must be verified. The old SDK also ignores the
+final boot-record write return, so apparent OTA success is not proof of boot.
+
+Only if this check does not rule out a candidate should we investigate
+a specially linked UFW with compatible ciphertext prefix and valid
+directory/application/boot CRCs. Do not manufacture or flash a candidate
+by skipping integrity checks. No such recovery image has been established.
+
+### B. Alternative vendor transport
+
+The recovery lab queries RCSP target-info opcode 03 only, after the normal
+authentication, and reports dualBank, needLoader and mandatory. This probe
+has a fake-panel test that asserts no update or reset opcode is sent.
+The SDK's rcsp_bluetooth.c fills these two flags directly from support_dual_bank_update_en; missing flags are unknown, not single-bank. The SDK's lib_update_config enables BT LMP, BLE TestBox, app and UART
+transports for the configured flash size, but its update_main bitcode
+selects dual_bank_update_loop when support_dual_bank_update_en is true,
+before considering single-bank or NOR loader paths. TestBox's state
+callbacks also branch on the same flag. Merely switching transport does
+not bypass the broken erase implementation. If target info unexpectedly
+reports single-bank or loader required, capture the result and inspect the
+specific protocol before sending anything else. Family 29 requires its
+own separate UART-pull analysis, not RCSP.
+
+### C. Temporary loader
+
+The SDK contains ota.bin / br23loader.bin and single-bank loader paths,
+but the configured dual-bank updater downloads the app with sfc_write.
+Its shared helper name loader_download_process is not evidence that it
+executes incoming code in RAM. TestBox's jump to the loader occurs in
+the non-dual-bank path. No callable Bluetooth RAM-loading interface has
+been established in the released firmware. A target reporting needLoader
+is a lead to investigate, not permission to upload a loader or change
+boot flags. No custom loader or write/jump commands are included in
+the lab. This route remains blocked on finding an actual supported entry
+point for the specific device.
+
+### Test order
+
+1. Read-only lab report, exact model, current and original firmware versions,
+   previous successful/failed attempts. Preserve failed-update logs.
+2. Offline batch feasibility and compare the fixed boot counter. If blocked,
+   do not send random candidates: failed writes can reduce options.
+3. Check vendor transport/loader capability from the report and SDK findings.
+   Do not enter loader mode without a verified exit or recovery procedure.
+4. Only after a concrete recovery route is established, test with stable
+   power and a known USB recovery fallback. Verify the running firmware
+   after a cold boot, then perform two successful OTA rounds (both banks).

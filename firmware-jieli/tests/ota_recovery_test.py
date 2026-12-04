@@ -6,6 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from ota_recovery_batch import candidate_result, variant_from_report
 from ota_recovery_check import assess, conflicts, image_of, layout
 from ufw_pack import build_ufw, crc16, enc, load_board
 from ufw_check import Bad
@@ -67,6 +68,28 @@ class RecoveryTest(unittest.TestCase):
         # A deliberately cleared required bit is detected even with same app.
         raw[bank1 - 30:bank1 - 20] = b"\x00" * 10
         self.assertGreater(len(assess(a, raw, 2, True)["boot_conflicts"]), 0)
+
+    def test_counter_independent_of_candidate(self):
+        a = image_of(BOARD, self.old, "flash.bin")
+        b = image_of(BOARD, self.new, "flash.bin")
+        r = assess(a, a, 2, assume_first_install=True)
+        self.assertEqual(r["payload_conflicts"], [])
+        self.assertEqual(len(r["counter_conflicts"]), 1)
+        self.assertEqual(r["counter_conflicts"], assess(b, a, 2, assume_first_install=True)["counter_conflicts"])
+        self.assertEqual(r["counter_conflicts"][0][1:], (0x7c, 0x7e))
+        aligned = image_of(BOARD, self.old, "flash2.bin")
+        self.assertEqual(assess(aligned, aligned, 2, assume_first_install=True)["counter_conflicts"], [])
+
+    def test_batch_report_mapping(self):
+        for align, vm, name in [(256, 0xcf, "flash.bin"), (4096, 0xc0, "flash2.bin"),
+                                (4096, 0xd0, "flash3.bin"), (256, 0xdf, "flash4.bin")]:
+            self.assertEqual(variant_from_report({"app": {"ota_failure": {
+                "alignment_bytes": align, "vm_start_byte": vm, "active_base_4k": 0x7f}}}), (name, 0x7f))
+        with self.assertRaises(ValueError):
+            variant_from_report({"app": {}})
+        a = image_of(BOARD, self.old, "flash.bin")
+        self.assertEqual(candidate_result(a, a, 2, False, True)["status"], "blocked")
+        self.assertEqual(candidate_result(a, a, 2, False, False)["status"], "not-disproven")
 
     def test_bad_header(self):
         a = image_of(BOARD, self.old, "flash.bin")

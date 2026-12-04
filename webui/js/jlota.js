@@ -195,6 +195,32 @@ class Rcsp {
   }
 }
 
+/** Authenticate and read target info only. No E1-E8 OTA commands or prepare/reset. */
+export async function jlProbe({ server, log }) {
+  const svc = await server.getPrimaryService(JL_SVC);
+  const wr = await svc.getCharacteristic(WR), nt = await svc.getCharacteristic(NT);
+  await nt.startNotifications();
+  const r = new Rcsp(wr, nt, log);
+  try {
+    await r.auth();
+    const raw = await r.cmd(0x03, [0xff, 0xff, 0xff, 0xff, 0x00]);
+    const info = parseTargetInfo(raw);
+    // A missing or truncated TLV is unknown, not a report of single-bank mode.
+    let bankReported = false;
+    for (let i = 0; i + 1 < raw.length;) {
+      const len = raw[i];
+      if (!len || i + 1 + len > raw.length) break;
+      if (raw[i + 1] === 0x08 && len >= 3) bankReported = true;
+      i += 1 + len;
+    }
+    return { ...info, dualBank: bankReported ? info.dualBank : null,
+      needLoader: bankReported ? info.needLoader : null, raw: Array.from(raw) };
+  } finally {
+    r.close();
+    await nt.stopNotifications().catch(() => {});
+  }
+}
+
 /**
  * Update a panel through JieLi's update service.
  *   server    the connected GATT server

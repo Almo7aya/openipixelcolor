@@ -14,6 +14,8 @@ from pathlib import Path
 import struct
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from ufw_pack import crc16, enc, load_board
 from ufw_check import check, Bad, need
 
@@ -79,7 +81,14 @@ def conflicts(old, desired, address):
             if a & b != b]
 
 
-def assess(candidate, old, active_bank, exact_dump=False):
+def counter_conflicts(old, address, active_counter):
+    """Candidate-independent physical boot counter check (not the app version)."""
+    need(0 <= active_counter <= 0xffff, "invalid active boot counter")
+    desired = enc(bytes(6) + struct.pack("<H", (active_counter + 1) & 0xffff), 0xffff)[6:8]
+    return conflicts(old[address + 6:address + 8], desired, address + 6)
+
+
+def assess(candidate, old, active_bank, exact_dump=False, assume_first_install=False):
     fs, align, banks = layout(candidate)
     need(layout(old) == (fs, align, banks), "candidate changes the local bank geometry")
     need(old[16:32] == candidate[16:32], "candidate has a different product ID")
@@ -101,9 +110,16 @@ def assess(candidate, old, active_bank, exact_dump=False):
     need(limit <= len(old) or limit <= target, "snapshot lacks the affected prefix")
     payload = conflicts(old[target:limit], data[:limit - target], target) if limit > target else []
     boot = None
+    counter = None
+    if assume_first_install:
+        need(not exact_dump and active_bank == 2, "first-install assumption requires factory stock image and bank 2")
+        stock_info, _ = area(old, banks[0])
+        stock_counter = struct.unpack_from("<H", stock_info, 6)[0]
+        counter = counter_conflicts(old, target_start, (stock_counter + 1) & 0xffff) if target_start != boundary else []
     if exact_dump:
         need(len(old) == 0x100000, "expected an exact raw 1 MiB flash image")
         active_info, _ = area(old, banks[active_bank - 1])
+        counter = counter_conflicts(old, target_start, struct.unpack_from('<H', active_info, 6)[0]) if target_start != boundary else []
         if target_start != boundary:
             pcrc, scrc = struct.unpack_from("<HH", info, 2)
             ver = (struct.unpack_from("<H", active_info, 6)[0] + 1) & 0xffff
@@ -114,7 +130,7 @@ def assess(candidate, old, active_bank, exact_dump=False):
         else:
             boot = []
     return {"target": target_start, "boundary": boundary, "alignment": align * 256,
-            "payload_conflicts": payload, "boot_conflicts": boot}
+            "payload_conflicts": payload, "boot_conflicts": boot, "counter_conflicts": counter}
 
 
 def main():
@@ -126,21 +142,24 @@ def main():
     old = ap.add_mutually_exclusive_group(required=True)
     old.add_argument("--raw-dump", type=Path, help="exact raw, not decrypted 1 MiB snapshot")
     old.add_argument("--stock-ufw", type=Path, help="known original factory stock .ufw (conditional lower bound)")
+    ap.add_argument("--assume-first-install", action="store_true", help="conditional proof: factory counter + 1 is active; no successful subsequent OTA")
     a = ap.parse_args()
     try:
         board = load_board(a.board)
         candidate = image_of(board, a.candidate.read_bytes(), a.variant)
         previous = (a.raw_dump.read_bytes() if a.raw_dump else
                     image_of(board, a.stock_ufw.read_bytes(), a.variant))
-        r = assess(candidate, previous, a.active_bank, a.raw_dump is not None)
+        r = assess(candidate, previous, a.active_bank, a.raw_dump is not None, a.assume_first_install)
     except (Bad, OSError, ValueError, struct.error) as e:
         ap.error(str(e))
     print(f"Logical alignment: {r['alignment']} bytes; target boot record: 0x{r['target']:x}")
     print(f"Assuming unsupported 0x81: first affected physical boundary: 0x{r['boundary']:x}")
     if a.stock_ufw:
         print("Conditional: factory bank 1 must have contained this stock image and never been erased.")
+    if a.assume_first_install:
+        print("Conditional: exactly one successful OTA since the original factory image.")
     blocked = False
-    for label, items in (("Application", r["payload_conflicts"]), ("Boot record fixed fields", r["boot_conflicts"])):
+    for label, items in (("Application", r["payload_conflicts"]), ("Boot record fixed fields", r["boot_conflicts"]), ("Candidate-independent boot counter", r["counter_conflicts"])):
         if items is None:
             print(f"{label}: unknown (no exact active boot record)")
         else:
@@ -149,6 +168,8 @@ def main():
                 blocked = True
                 for address, old, desired in items[:8]:
                     print(f"  0x{address:06x}: old={old:02x} desired={desired:02x}, needs 0->1")
+    if r["counter_conflicts"]:
+        print("NO CANDIDATE can fix the boot counter under these assumptions, even with an identical payload.")
     if blocked:
         print("BLOCKED under these assumptions: this file cannot restore the required bytes with page programming.")
         return 2

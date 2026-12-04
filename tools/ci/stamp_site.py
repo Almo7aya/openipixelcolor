@@ -34,6 +34,14 @@ def main():
         sys.exit("index.html: nothing to stamp (links %d, meta %d)" % (n_links, n_meta))
     open(p, "w", encoding="utf-8").write(html)
 
+    lab = os.path.join(site, "recovery.html")
+    if os.path.exists(lab):
+        with open(lab, encoding="utf-8") as f:
+            page = f.read()
+        page = page.replace('src="js/recovery.js"', f'src="js/recovery.js{q}"')
+        with open(lab, "w", encoding="utf-8") as f:
+            f.write(page)
+
     # modules
     n_imports = 0
     for root, _, files in os.walk(os.path.join(site, "js")):
