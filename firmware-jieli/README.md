@@ -20,6 +20,8 @@ expects from a panel.
 | Update file packer and checker | `tools/ufw_pack.py`, `tools/ufw_check.py` | Done: rebuilds the vendor's own 23.11, 24.11, 17.16, 18.21 and 29.12 files byte for byte |
 | Installing from the web app (JieLi's update service; on the 192 × 32 the panel asks for the file) | `../webui/js/jlota.js`, `../webui/js/pullota.js` | From the stock firmware: works on the 32 × 16, 96 × 16, 48 × 24 and 192 × 32. From openipixelcolor: works on the 32 × 16 only; on the 96 × 16, 48 × 24 and 192 × 32 the panel finds an error in what it wrote, in rescue mode too and with the vendor's own file. Cause: these panels' flash is laid out in 256-byte units, so JieLi's update code erases the first 3.5 KiB of the other half (it shares a 4 KiB sector with the boot code) with page erases (0x81), which their flash chips ignore; the first install from stock works because that half is still empty. The web app pauses installing on JieLi panels with their stock firmware until this is solved; a stuck panel needs a USB reflash. The page logs which part of the file the panel reads, and 114 reports the update library's own code for a failure |
 
+**OTA recovery investigation:** see [OTA-RECOVERY.md](OTA-RECOVERY.md) for the offline compatibility check and lab-only erase experiment. No Bluetooth-only recovery for already stuck panels has been verified. The initial-install pause remains in place.
+
 ## Boards
 
 `boards/<model>/` describes one panel model:

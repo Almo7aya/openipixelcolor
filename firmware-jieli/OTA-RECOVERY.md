@@ -1,0 +1,126 @@
+# JieLi OTA lockout: investigation and experimental fix
+
+**Do not flash the experimental build on customer panels.** It does not
+bootstrap itself onto devices already stuck on 109–114. Keep the WebUI's
+initial-install pause and existing release safeguards in place.
+
+## What the SDK actually does
+
+The pinned AC63 SDK (fdc018de81629e21e594d677cf05f87d288be0f0) contains LLVM
+bitcode, not just machine-code libraries. Using its own clang
+('-target pi32v2 -S -emit-llvm -x ir'), we inspected these archive members:
+
+- update.a / download_loop.c.o: dual_bank_update_loop reads local and remote
+  bank directory entries, compares both bank addresses, then downloads into
+  the inactive bank. It verifies the stored ciphertext CRC before marking
+  the new bank. It increments the active boot record's version and writes
+  the new 32-byte record, but does not check that final write's return value.
+- update.a / flash_fs_api.c.o: local_flash_op_check_align_mode reads the
+  existing flash header; ufw_head_check in download_loop selects an incoming
+  variant with matching filesystem version, alignment and boot offset.
+  flash_erase_by_blcok_n_sector issues logical page (3), sector (2) and block
+  (1) erase calls for unaligned ranges and ignores their return values.
+- cpu.a / vm.c.o: sfc_erase maps 3 to the NOR driver's 256-byte erase
+  (command 204, opcode 0x81), 2 to 4 KiB (command 200, opcode 0x20) and 1 to
+  64 KiB (opcode 0xD8). sfc_erase returns success for recognized operations
+  without propagating the NOR driver's result. sfc_write also reports the
+  requested length regardless of the underlying write result.
+
+The stock 256-byte layout can place the inactive first bank's boot record
+and first application bytes in a physical sector shared with boot code.
+For chips that ignore 0x81, the first stock-to-custom install can work if
+the destination bytes are erased. The next install can fail since NOR
+programming cannot change a cleared bit back to 1. A CRC error is consistent
+with this; actual flash IDs, sector contents and bus traces from affected
+hardware are still needed to confirm the diagnosis on each model.
+
+Merely selecting flash2.bin, changing EOFFSET or removing flash.bin from a
+new package does not move the existing bank addresses: the old updater
+checks the running flash layout before writing. TestBox's alternative
+Bluetooth transport uses the same dual-bank update loop in this SDK build.
+The original openipixelcolor JieLi port rejects C000/C001 OTA and implements
+internal-flash write/program as stubs. Rescue mode pauses display but still
+uses the same updater.
+
+## Existing stuck panels: offline assessment
+
+The legacy updater can only install a file if all required bits in its
+unerasable prefix are already compatible. The offline tool checks this
+necessary condition on the *encrypted physical bytes*, not decoded app.bin:
+
+    python3 firmware-jieli/tools/ota_recovery_check.py \
+        firmware-jieli/boards/tr2311r002 candidate.ufw \
+        --variant flash.bin --active-bank 2 --stock-ufw original-stock.ufw
+
+This requires the exact stock image originally occupying bank 1, active
+bank 2 and the assumption that the failed page erases never restored bits.
+It gives a conditional lower bound: previous failed writes can add conflicts.
+With an independently obtained exact raw 1 MiB flash snapshot, use
+'--raw-dump snapshot.bin' instead to also assess the fixed boot-record
+fields. The old SDK's reserved bytes/CRC are not fully predictable. The
+tool never sends a packet or writes a file and a passing result does not
+prove bootability.
+
+There is currently no verified way to read or repair the affected internal
+flash through the Bluetooth commands in released openipixelcolor. A specially
+constructed recovery package would need to pass these physical constraints
+and preserve the boot record. Do not bypass integrity verification or send
+arbitrary reserve-area erase requests. A USB recovery route remains necessary
+as a fallback until a Bluetooth bootstrap has been demonstrated.
+
+## Lab-only firmware experiment
+
+The new opt-in build uses an exact-hash-checked patch of the pinned
+download_loop bitcode. The original SDK archive is untouched. The patch
+routes only the normal dual-bank app writes/erases through a shim, verifies
+physical flash readback, rejects writes that would require a 0-to-1
+transition, and refuses to report success when the final boot record is not
+actually written. The normal build does not use these changes.
+
+The erase shim tries native page erase, then groups the affected bytes into
+one read/modify/erase/restore operation per physical sector, preserving every
+other byte and verifying the result. It checks the actual bank metadata
+and rejects ranges overlapping the active application, VM, or SDK write
+protection. The experiment never disables write protection. If the SDK
+protects a sector shared with uboot, the fallback fails rather than
+overriding that protection.
+
+**Power loss between a shared-sector erase and restoration can corrupt
+uboot.** No RAM-only implementation can make that operation atomic. A
+failed restore is detected but may already have damaged the bootloader.
+This is why the experiment is off by default, its filename is prefixed
+EXPERIMENTAL-, and it must never be distributed automatically.
+
+Build only on a development machine:
+
+    python3 -I firmware-jieli/build.py --board tr2311r002 --version 115 \
+        --experimental-ota-erase --out /tmp/oipc-lab
+
+The draft must not be merged as a recovery release based on these tests
+alone. Before any customer test:
+
+1. Use a sacrificial panel with a known working hardware recovery procedure,
+   and obtain a complete raw dump and JEDEC flash ID.
+2. Confirm that the stock layout, active bank address and actual erase
+   capability agree with the model. Verify all preserved bytes against
+   the dump, including the bootloader and active-bank metadata.
+3. Install the experimental firmware from stock, then reinstall it from
+   itself twice (both directions), install a different version and return
+   to stock. Repeat with a page-capable 32 x 16 and the affected 96 x 16 /
+   48 x 24; the UART-backed 192 x 32 must be tested separately.
+4. Record actual updater status, raw boot records, and readback CRCs.
+   Do not test interrupted power on a panel without hardware recovery.
+5. Do not remove the install pause until both a safe long-term solution
+   and a viable recovery path for existing devices have been validated.
+
+## Automated checks
+
+    cc -std=c11 -O2 -Wall -Wextra -Werror \
+        firmware-jieli/tests/ota_erase_test.c -o /tmp/erase-test
+    /tmp/erase-test
+    python3 firmware-jieli/tests/ota_recovery_test.py
+
+The NOR simulator includes ignored page erase, native page erase, already
+erased flash, protected sector, ignored sector erase, failed restore, and
+invalid ranges. The recovery tests use synthetic packages, not stock code.
+These tests are not hardware verification.

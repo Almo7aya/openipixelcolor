@@ -100,19 +100,29 @@ def ram_left(sdk):
 def build(a, sdk, tc, b):
     tool_dir = os.path.join(tc, "pi32v2", "bin")
     objs = f"objs_oipc_{b['board']}"                    # one per board: the flags differ
-    if a.clean:
-        shutil.rmtree(os.path.join(sdk, BOARD_DIR, objs), ignore_errors=True)
     have = make_var(sdk, tc, "c_SRC_FILES")
     src = [f for f in have if f not in REPLACED] + [f for f in EXTRA.get(b["family"], []) if f not in have] + sources()
     includes = [f"-I{UP}/apps/oipc/firmware/src", f"-I{UP}/apps/oipc/firmware-jieli/src"] + make_var(sdk, tc, "INCLUDES")
     defines = (make_var(sdk, tc, "DEFINES") + [f"-DBOARD_FAMILY={b['family']}", f"-DFW_VERSION={a.version}"]
                + BOARD_DEFINES.get(b["family"], []))
+    extra = []
+    if a.experimental_ota_erase:
+        defines.append("-DOIPC_EXPERIMENTAL_OTA_ERASE")
+        objs += "_ota_experiment"
+        flags = make_var(sdk, tc, "LFLAGS")
+        archive = f"{UP}/cpu/br23/liba/update.a"
+        if flags.count(archive) != 1:
+            sys.exit("unexpected SDK linker flags: can't substitute update.a")
+        flags[flags.index(archive)] = str(a.experimental_archive)
+        extra.append("LFLAGS=" + " ".join(flags))
+    if a.clean:
+        shutil.rmtree(os.path.join(sdk, BOARD_DIR, objs), ignore_errors=True)
     elf = os.path.join(sdk, "cpu", "br23", "tools", "sdk.elf")
     if os.path.exists(elf):
         os.remove(elf)                                  # shared by the boards: make would keep another board's
     run(["make", "-C", os.path.join(sdk, BOARD_DIR), f"-j{a.j}", f"TOOL_DIR={tool_dir}", f"BUILD_DIR={objs}",
          "RUN_POST_SCRIPT=true", "c_SRC_FILES=" + " ".join(src), "INCLUDES=" + " ".join(includes),
-         "DEFINES=" + " ".join(defines)])
+         "DEFINES=" + " ".join(defines), *extra])
 
     used, heap = ram_left(sdk)
     print(f"{b['board']} ({b['panel']}): RAM {used // 1024} KiB used, {heap // 1024} KiB left for the system")
@@ -133,7 +143,7 @@ def build(a, sdk, tc, b):
 
     board = ufw_pack.load_board(os.path.join(HERE, "boards", b["board"]))
     ufw = ufw_pack.build_ufw(board, ufw_pack.sdk_parts(os.path.join(sdk, "cpu", "br23", "tools"), app))
-    name = os.path.join(a.out, firmware_files.name(a.version, b))
+    name = os.path.join(a.out, ("EXPERIMENTAL-" if a.experimental_ota_erase else "") + firmware_files.name(a.version, b))
     with open(name, "wb") as f:
         f.write(ufw)
     got, _ = ufw_check.check(board, ufw)
@@ -153,9 +163,18 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "build"))
     ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--clean", action="store_true", help="build every file again (the CI does)")
+    ap.add_argument("--experimental-ota-erase", action="store_true",
+                    help="LAB ONLY: verified partial sector erase; requires an explicit separate --out directory")
     a = ap.parse_args()
+    if a.experimental_ota_erase and os.path.abspath(a.out) == os.path.join(HERE, "build"):
+        ap.error("experimental OTA builds require a separate --out directory")
     sdk, tc = os.path.abspath(a.sdk), os.path.abspath(a.toolchain)
     prepare_sdk(sdk)
+    if a.experimental_ota_erase:
+        from patch_ota_experiment import build_archive
+        print("WARNING: lab-only OTA experiment; not for already locked panels or release")
+        a.experimental_archive = build_archive(sdk, os.path.join(tc, "pi32v2", "bin"),
+                                               os.path.join(a.out, "update_experiment.a"))
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)   # the linker opens many files (JieLi's README)
     resource.setrlimit(resource.RLIMIT_NOFILE, (min(8192, hard), hard))
     os.makedirs(a.out, exist_ok=True)
