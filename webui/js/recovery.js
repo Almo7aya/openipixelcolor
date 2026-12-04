@@ -6,7 +6,7 @@ const hex = (b) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const text = document.getElementById("report"), btn = document.getElementById("probe"), copy = document.getElementById("copy");
 const error = (e) => e.name || "Error"; // do not record device identifiers in exception strings
 async function appProbe(server) {
-  const svc = await server.getPrimaryService(base(0xfa00));
+  const svc = await server.getPrimaryService(base(0x00fa));
   const wr = await svc.getCharacteristic(base(0xfa02)), nt = await svc.getCharacteristic(base(0xfa03));
   const result = {};
   await nt.startNotifications();
@@ -42,7 +42,7 @@ btn.onclick = async () => {
   let device;
   try {
     if (!navigator.bluetooth) throw new Error("Web Bluetooth unavailable; use Chrome/Edge over HTTPS");
-    device = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: [base(0xfa00), base(0xae00)]});
+    device = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: [base(0x00fa), base(0xae00)]});
     const server = await device.gatt.connect();
     for (const svc of await server.getPrimaryServices()) {
       const chars = await svc.getCharacteristics().catch(() => []);

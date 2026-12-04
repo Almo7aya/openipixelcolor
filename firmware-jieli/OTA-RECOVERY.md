@@ -253,3 +253,25 @@ Tests cover successful synthetic CRC tuning and repacking, unchanged
 non-padding bytes and non-flash entries, immutable-prefix failure, the
 factory counter blocker, bad padding, and tampered manifests. No
 candidate or raw device dump is published or checked into the repository.
+
+### Target-info decoding notes from the live RCSP report
+
+The application command service UUID is **0x00FA** (not 0xFA00); its
+write/notify characteristics are 0xFA02 and 0xFA03. The recovery lab
+now allowlists 0x00FA correctly. A previous lab revision queried 0xFA00,
+so its NotFoundError and missing-service listing were false negatives.
+Do not use that old report to infer rescue mode or an absent app service.
+
+The RCSP target-info attributes are defined in the pinned SDK's
+JL_rcsp_protocol.h and rcsp_bluetooth.c:
+- type 0: one-byte RCSP protocol version (the panel reported 0x20 / 32)
+- type 5: one-byte device-version placeholder (this build returns zero)
+- type 6: SDK type (the panel reported 1, BT_MATE)
+- type 8: two-byte update capability (dual-bank=1, loader-required=0)
+- type 9: one-byte update status (the panel reported zero)
+- type 13: transmit/receive MTUs (reported 128 / 540)
+- type 7: bootloader version is commented out in this SDK implementation
+
+Therefore RCSP target-info does not reveal the actual application firmware
+version for this device. Read the app's 0x8005 query over 0x00FA once the
+correct service is visible. This is a read-only command.
