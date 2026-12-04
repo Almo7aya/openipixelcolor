@@ -112,6 +112,20 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror firmware-jieli/tests/ota_erase_test.c -o /tmp/oipc-erase-test
           /tmp/oipc-erase-test
           python3 firmware-jieli/tests/ota_recovery_test.py
+          python3 firmware-jieli/tests/ota_recovery_generate_test.py
+
+      - name: Build recovery UFW template (lab only)
+        run: |
+          python3 -I firmware-jieli/build.py --sdk /opt/jieli/fw-AC63_BT_SDK --toolchain /opt/jieli/toolchain \
+              --board all --version ${{ steps.version.outputs.version }} --recovery-template --out /tmp/oipc-recovery-template
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jieli-recovery-templates-LAB-ONLY
+          path: |
+            /tmp/oipc-recovery-template/RECOVERY-TEMPLATE-*.ufw
+            /tmp/oipc-recovery-template/RECOVERY-TEMPLATE-*.padding.json
+          if-no-files-found: error
 
       - name: Simulator tests
         working-directory: tools/sim

@@ -14,6 +14,8 @@ example's Bluetooth server (ble_trans.c) is replaced by ours, and the app (firmw
 platform layer (firmware-jieli/src) are added. A board can add SDK sources (EXTRA) and defines (BOARD_DEFINES).
 """
 import argparse
+import hashlib
+import json
 import os
 import re
 import resource
@@ -107,6 +109,9 @@ def build(a, sdk, tc, b):
                + BOARD_DEFINES.get(b["family"], []))
     defines.append("-DOIPC_EXPERIMENTAL_OTA_ERASE")
     objs += "_ota_experiment"
+    if a.recovery_template:
+        defines.append("-DOIPC_RECOVERY_TEMPLATE")
+        objs += "_template"
     flags = make_var(sdk, tc, "LFLAGS")
     archive = f"{UP}/cpu/br23/liba/update.a"
     if flags.count(archive) != 1:
@@ -141,12 +146,20 @@ def build(a, sdk, tc, b):
 
     board = ufw_pack.load_board(os.path.join(HERE, "boards", b["board"]))
     ufw = ufw_pack.build_ufw(board, ufw_pack.sdk_parts(os.path.join(sdk, "cpu", "br23", "tools"), app))
-    name = os.path.join(a.out, firmware_files.name(a.version, b))
+    name = os.path.join(a.out, ("RECOVERY-TEMPLATE-" if a.recovery_template else "") +
+                        firmware_files.name(a.version, b))
     with open(name, "wb") as f:
         f.write(ufw)
     got, _ = ufw_check.check(board, ufw)
     if got != app:
         sys.exit("the packed file doesn't hold the app that was built")
+    if a.recovery_template:
+        from ota_recovery_generate import padding_manifest
+        manifest = padding_manifest(app, ufw, b["board"])
+        with open(name + ".padding.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+            f.write("\n")
+        print(f"recovery template padding: {manifest['padding']}")
     print(f"app.bin {len(app)} bytes (.text {len(parts[0])}, .data {len(parts[1])})")
     print(f"{name}: {len(ufw)} bytes, checked")
 
@@ -161,7 +174,11 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "build"))
     ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--clean", action="store_true", help="build every file again (the CI does)")
+    ap.add_argument("--recovery-template", action="store_true",
+                    help="lab-only separate UFW template with reserved CRC tuning bytes")
     a = ap.parse_args()
+    if a.recovery_template and os.path.realpath(a.out) == os.path.realpath(os.path.join(HERE, "build")):
+        ap.error("recovery templates require a separate --out directory")
     sdk, tc = os.path.abspath(a.sdk), os.path.abspath(a.toolchain)
     prepare_sdk(sdk)
     from patch_ota_experiment import build_archive

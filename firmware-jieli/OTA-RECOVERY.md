@@ -205,3 +205,51 @@ point for the specific device.
 4. Only after a concrete recovery route is established, test with stable
    power and a known USB recovery fallback. Verify the running firmware
    after a cold boot, then perform two successful OTA rounds (both banks).
+
+### Special UFW generator (offline prototype)
+
+The generator now implements the parts of method A that can be prepared
+without a device: reconstruct all four flash variants and the UFW entry
+table, tune application and directory CRCs with GF(2) elimination, and
+check the ciphertext prefix and fixed boot fields against an exact
+snapshot. It never sends Bluetooth traffic. It does not alter instructions
+or borrow executable code from the vendor firmware.
+
+Build a dedicated template, not a release file:
+
+    python3 -I firmware-jieli/build.py --board tr2311r002 --version 116 \
+      --recovery-template --out /tmp/oipc-recovery-template
+
+This retains a dedicated 32-byte CRC tuning object with unique bookend
+markers in the linked application. The firmware reads the object to retain
+it but uses none of its contents. The build emits a hash-bound padding
+manifest; the generator refuses a mismatched manifest. The template's
+name begins RECOVERY-TEMPLATE- and the normal release collection does
+not include it. CI builds all five board templates in a separate lab-only
+artifact; they are not served by the installer. A template is not a recovery
+package on its own.
+
+After independently obtaining the exact physical 1 MiB snapshot and
+identifying the active bank and layout, use:
+
+    python3 -I firmware-jieli/tools/ota_recovery_generate.py \
+      firmware-jieli/boards/tr2311r002 /path/to/RECOVERY-TEMPLATE-file.ufw \
+      --raw-dump snapshot.bin --variant flash.bin --active-bank 2 \
+      --padding-manifest /path/to/RECOVERY-TEMPLATE-file.ufw.padding.json \
+      --out /tmp/panel.candidate.ufw
+
+The output is deliberately named .candidate.ufw, and is only an offline
+candidate. No output is written if the mandatory boot counter requires
+an impossible 0-to-1 transition, or if the immutable application prefix
+and CRC constraints cannot be satisfied. The generator also refuses
+padding in the affected prefix. An explicitly supplied --padding offset
+requires independent linker evidence; arbitrary FF bytes are not proof
+that they are unused. Unknown legacy boot-record CRC and reserved stack
+bytes, other erase regions, and actual bootability remain unverified.
+A stock UFW plus history is useful for the batch checker, but is not an
+exact raw dump and cannot be substituted for one in the generator.
+
+Tests cover successful synthetic CRC tuning and repacking, unchanged
+non-padding bytes and non-flash entries, immutable-prefix failure, the
+factory counter blocker, bad padding, and tampered manifests. No
+candidate or raw device dump is published or checked into the repository.
