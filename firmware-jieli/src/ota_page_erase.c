@@ -84,7 +84,11 @@ static int read_plan(void *p, u32 addr, u32 n)
     return sfc_read(p, addr, n) == n ? 0 : -1;
 }
 
-/* Board layout for align=1/16 from boot_info (no flash IO at begin). */
+/* Board layout from boot_info (no flash IO at begin).
+ * Pair bank1↔bank2 by the address the panel actually runs from — do not
+ * derive bank2 only from vm.align. Stock OTA may leave us in 0x7F820 while
+ * align still looks like the 0x7F020 layout; rejecting that skipped WP unlock
+ * and every later custom→custom OTA died with verify DATA (E6=04 / 0x86). */
 static int begin_from_boot_info(void)
 {
     u32 align = boot_info.vm.align;
@@ -99,12 +103,13 @@ static int begin_from_boot_info(void)
     if (vm_lo <= 0x7f820u || vm_lo > 0xff000u) {
         return -1;
     }
-    u32 b = align == 1u ? 0x7f820u : 0x7f020u;
-    u32 a = 0x2220u;
-    if (active == 0x1020u || active == 0x2220u) {
+    u32 a, b;
+    if (active == 0x2220u || active == 0x1020u) {
         a = active;
-    } else if (active == b) {
-        a = align == 1u ? 0x2220u : 0x1020u;
+        b = (active == 0x2220u) ? 0x7f820u : 0x7f020u;
+    } else if (active == 0x7f820u || active == 0x7f020u) {
+        b = active;
+        a = (active == 0x7f820u) ? 0x2220u : 0x1020u;
     } else {
         return -1;
     }
