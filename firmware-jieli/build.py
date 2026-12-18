@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "ci"))
 import firmware_files  # noqa: E402
 import ufw_check  # noqa: E402
 import ufw_pack  # noqa: E402
+import patch_update_loop  # noqa: E402
 
 SDK_COMMIT = "fdc018de81629e21e594d677cf05f87d288be0f0"
 BOARD_DIR = "apps/spp_and_le/board/br23"            # AC635N
@@ -156,6 +157,15 @@ def main():
     a = ap.parse_args()
     sdk, tc = os.path.abspath(a.sdk), os.path.abspath(a.toolchain)
     prepare_sdk(sdk)
+    mk = os.path.join(sdk, BOARD_DIR, "Makefile")
+    if os.environ.get("OIPC_SKIP_OTA_PATCH") == "1":
+        text = open(mk, encoding="utf-8", errors="replace").read()
+        open(mk, "w", encoding="utf-8").write(text.replace("update_oipc.a", "update.a"))
+        print("OTA archive patch skipped (stock update.a)", flush=True)
+    else:
+        patch_update_loop.build_archive(
+            sdk, os.path.join(tc, "pi32v2", "bin"),
+            os.path.join(sdk, "cpu", "br23", "liba", "update_oipc.a"))
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)   # the linker opens many files (JieLi's README)
     resource.setrlimit(resource.RLIMIT_NOFILE, (min(8192, hard), hard))
     os.makedirs(a.out, exist_ok=True)
