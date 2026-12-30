@@ -68,12 +68,20 @@ _Static_assert(!(ROW_MAJOR && PAP_BOARD), "row by row is for the boards clocked 
 #define LIT0_COLS 8u                                /* row by row: columns shifted while the first plane is lit
                                                        (~4 us, half the second plane's 200 ticks) */
 #define GAP_TICKS 48u                               /* row by row: from latching the first plane to the next shift */
+#if BOARD_FAMILY == 11
+#define BUSY_MAX  240u                              /* 10 us: planes 0..2 busy-wait, 3..4 use timer IRQ */
+#else
 #define BUSY_MAX  480u                              /* lit times up to 20 us are timed inside the handler */
+#endif
 #define TMR_PND   (1u << 15)
 
 extern const uint8_t gamma_lut[256];               /* firmware/src/drv/gamma_lut.c, gamma 2.2 */
 static const uint16_t BRIGHT_ON[16] = {56, 63, 71, 80, 90, 102, 115, 130, 147, 166, 208, 261, 327, 409, 512, 640};   /* of 640 */
+#if BOARD_FAMILY == 11
+static const uint16_t SLOT[PLANES] = {50, 100, 200, 400, 800};   /* 1/32 scan: 2x faster planes (~220-260 Hz) */
+#else
 static const uint16_t SLOT[PLANES] = {100, 200, 400, 800, 1600};
+#endif
 
 /* used by the interrupt handler (code in RAM, data in RAM: nothing it touches is in the flash) */
 static uint8_t pbuf[NBUF][PLANES][SCAN][W] __attribute__((aligned(4)));
@@ -170,7 +178,11 @@ static inline __attribute__((always_inline)) void light(uint32_t a, unsigned p, 
  * leaves the app most of the CPU: a slot lasts 2.5 times what the handler spends in it (the shift, and a lit
  * time it waits out), but the refresh stays at MIN_HZ or more (the 192 x 32's long rows get less). The 96 x 16
  * at the slow pace refreshed ~110 times a second with the CPU ~80 % in here; now ~135, ~40 %. */
+#if BOARD_FAMILY == 11
+#define MIN_HZ 220u                                 /* 32-row scan: >=220 Hz eliminates visible scan bar */
+#else
 #define MIN_HZ 100u
+#endif
 #if CPU_CAP
 static volatile uint16_t shift_ticks;               /* a row's shift, measured by the handler (24 MHz ticks) */
 #endif
@@ -367,9 +379,17 @@ void display_init(void)
     out_pin(IO_PORTB_07, 0);
 #endif
     addr_mask = ((1u << bits) - 1u) << shift;
+#if BOARD_FAMILY == 11
+    /* TR2310H116 32x32: 4x TC7262G row decoders share A0-A2 on PA6-PA8; E1/~E2 enables use PA9 (bit 3),
+       PA10 (bit 4) and PA12 (~bit 4) so exactly one decoder is active for each of the 32 rows. */
+    addr_mask |= 1u << 12;
+#endif
     for (unsigned r = 0; r < SCAN; r++) {
         unsigned addr = (BOARD_FAMILY == 23 && r >= 16u) ? r + 8u : r;   /* 48 x 24: rows 16-23 at 24-31 */
         addr_bits[r] = (uint32_t)addr << shift;
+#if BOARD_FAMILY == 11
+        if (r < 16u) addr_bits[r] |= 1u << 12;      /* PA12 = ~PA10: U27 (0-7), U28 (8-15), U29 (16-23), U30 (24-31) */
+#endif
     }
     memset(pbuf, 0, sizeof pbuf);
     showing = 0; pending = 0; row = 0; plane = 0; dark_phase = 0; stopped = 0; pap_sent = 0;

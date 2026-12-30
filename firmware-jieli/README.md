@@ -32,6 +32,7 @@ expects from a panel.
 
 | Model | Panel | Chip | Stock firmware | Panel wiring |
 |---|---|---|---|---|
+| `tr2310h116` | 32 × 32 | JieLi AC635N, 1 MiB flash | 11.x (CID 0034, PID 01) | one data line per colour, 32 rows (4 × TC7262G on PA6–PA10, PA12 = ~PA10; key on PB5) |
 | `tr2311r003` | 32 × 16 (sold as 16 × 32) | JieLi AC635N, 1 MiB flash | 17.x (CID 0001, PID 06) | one data line per colour, 16 rows |
 | `tr2311r002` | 96 × 16 (sold as 16 × 96) | JieLi AC635N, 1 MiB flash | 18.x (CID 0001, PID 07) | one data line per colour, 16 rows |
 | `tr2410r003` | 48 × 24 | JieLi AC635N, 1 MiB flash | 23.x (CID 0001, PID 15) | one data line per colour, 24 rows |

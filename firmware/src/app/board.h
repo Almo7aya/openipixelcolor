@@ -20,8 +20,8 @@
 #define BOARD_FAMILY 3
 #endif
 
-#define BOARD_JIELI        (BOARD_FAMILY == 17 || BOARD_FAMILY == 18 || BOARD_FAMILY == 23 || BOARD_FAMILY == 24 || \
-                            BOARD_FAMILY == 29)
+#define BOARD_JIELI        (BOARD_FAMILY == 11 || BOARD_FAMILY == 17 || BOARD_FAMILY == 18 || BOARD_FAMILY == 23 || \
+                            BOARD_FAMILY == 24 || BOARD_FAMILY == 29)
 
 #if BOARD_FAMILY == 3 || BOARD_FAMILY == 8 || BOARD_FAMILY == 13
 #define BOARD_ID           1        /* 32 x 32, row address by GPIO (the P2064AF2 board and its siblings) */
@@ -40,6 +40,12 @@
 #else
 #define BOARD_ORIENT_DEFAULT 2u     /* vendor default 1 */
 #endif
+#elif BOARD_FAMILY == 11
+#define BOARD_ID           8        /* 32 x 32, JieLi AC635N (firmware-jieli), TR2310H116 */
+#define BOARD_PANEL_W      32
+#define BOARD_PANEL_H      32
+#define BOARD_DEVICE_TYPE  0x81u
+#define BOARD_ORIENT_DEFAULT 0u
 #elif BOARD_FAMILY == 23
 #define BOARD_ID           3        /* 48 x 24, JieLi AC635N (firmware-jieli), TR2410R003 */
 #define BOARD_PANEL_W      48

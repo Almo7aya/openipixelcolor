@@ -87,9 +87,15 @@ static const uint8_t profile[] = {
 };
 
 static u16 con_handle;
+static u8  ble_boosted;
 static char ble_name[20];
 static u8 adv_data[ADV_RSP_PACKET_MAX], rsp_data[ADV_RSP_PACKET_MAX];
 static adv_cfg_t adv_config;
+
+static const struct conn_update_param_t fast_conn_params[] = {
+    { 6,  12, 0, 400 },                             /* 7.5 - 15 ms, latency 0, timeout 4 s */
+    { 12, 24, 0, 400 },                             /* 15 - 30 ms fallback */
+};
 
 static uint16_t att_read(hci_con_handle_t conn, uint16_t handle, uint16_t offset, uint8_t *buffer, uint16_t size)
 {
@@ -145,10 +151,12 @@ static int ble_event(int event, u8 *packet, u16 size, u8 *ext_param)
     switch (event) {
     case GATT_COMM_EVENT_CONNECTION_COMPLETE:
         con_handle = little_endian_read_16(packet, 0);
+        ble_boosted = 0;
         oipc_link_reset();
         break;
     case GATT_COMM_EVENT_DISCONNECT_COMPLETE:
         if (con_handle == little_endian_read_16(packet, 0)) con_handle = 0;
+        ble_boosted = 0;
         oipc_link_reset();
         oipc_update_ended();                        /* an update can't go on without the link */
         break;
@@ -183,13 +191,28 @@ void oipc_ble_notify(const uint8_t *data, unsigned len)
 
 int oipc_ble_connected(void) { return con_handle != 0; }
 
+void oipc_ble_boost(void)
+{
+    u16 h = con_handle;
+    if (!h || ble_boosted) return;
+    ble_boosted = 1;
+#if CONFIG_BLE_HIGH_SPEED
+    ble_comm_set_connection_data_length(h, 251, 2120);
+    ble_comm_set_connection_data_phy(h, CONN_SET_2M_PHY, CONN_SET_2M_PHY, CONN_SET_PHY_OPTIONS_NONE);
+#endif
+    ble_gatt_server_connetion_update_request(h, fast_conn_params,
+                                             sizeof(fast_conn_params) / sizeof(fast_conn_params[0]));
+}
+
 #if RCSP_BTMATE_EN
 static const char jl_tag[] = { 0xd6, 0x05, 0x08, 0x00, 'J', 'L', 'A', 'I', 'S', 'D', 'K' };   /* JieLi's app finds it */
 #endif
 
 /* The stock firmware's manufacturer data (company 0x5254): 00 72, the IDs the iPixel Color app picks update files
    by (CID 0001, PID), then on some models a byte we don't know and the model byte (seen on real panels, issue #1) */
-#if BOARD_FAMILY == 17
+#if BOARD_FAMILY == 11
+static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x22, 0x01 };
+#elif BOARD_FAMILY == 17
 static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x01, 0x06, 0x00, 0x82 };
 #elif BOARD_FAMILY == 18
 static const u8 vendor_ids[] = { 0x54, 0x52, 0x00, 0x72, 0x00, 0x01, 0x07, 0x02, 0x84 };

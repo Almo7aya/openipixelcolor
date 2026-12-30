@@ -36,6 +36,7 @@ const FALLBACK_BOARDS = [
   { family: 7, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
   { family: 10, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
   { family: 16, chip: "mvsilicon", panel: "64x64", models: [0x80], tested: false },
+  { family: 11, chip: "jieli", panel: "32x32", models: [0x81], tested: false, ids: "0034/01", key: 0xdb62, pid: "" },
   { family: 17, chip: "jieli", panel: "32x16", models: [0x82], tested: false, ids: "0001/06", key: 0xdb62, pid: "TR2311R003" },
   { family: 18, chip: "jieli", panel: "96x16", models: [0x84], tested: false, ids: "0001/07", key: 0xdb62, pid: "TR2311R002" },
   { family: 23, chip: "jieli", panel: "48x24", models: [0x89], tested: false, ids: "0001/15", key: 0xdb62, pid: "TR2410R003" },
@@ -228,6 +229,7 @@ function chooseUfw(bytes) {
   for (const b of boards().filter(isJieli)) {
     const r = readUfw(bytes, b.key);
     if (!r || r.pid !== b.pid) continue;
+    if (!b.pid && (!r.tag || r.tag.family !== b.family)) continue;
     fw.family = b.family;
     fw.version = r.tag ? r.tag.version : null;
     const size = b.panel.replace("x", " × ");
@@ -411,7 +413,8 @@ export async function runInstall(rounds) {
     return { ok: false, error: `This panel takes ${isJieli(board) ? "a .ufw" : "an .ota.bin"} update file. Nothing was installed.` };
   if (isJieli(board)) {                                /* its product ID, opened with its key, once more */
     const u = readUfw(fw.data, board.key);
-    if (!u || u.pid !== board.pid || !u.app) return { ok: false, error: "This update file isn't for this panel. Nothing was installed." };
+    if (!u || u.pid !== board.pid || !u.app || (!board.pid && (!u.tag || u.tag.family !== board.family)))
+      return { ok: false, error: "This update file isn't for this panel. Nothing was installed." };
   }
   panel.busy = true; panel.holdDevice = true;
   render();

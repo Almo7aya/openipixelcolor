@@ -137,6 +137,15 @@ diff --git a/apps/spp_and_le/include/app_config.h b/apps/spp_and_le/include/app_
 index fc0a639..fcee9d8 100644
 --- a/apps/spp_and_le/include/app_config.h
 +++ b/apps/spp_and_le/include/app_config.h
+@@ -56,7 +56,7 @@
+ #define DOUBLE_BT_SAME_NAME                0 //同名字
+ #define DOUBLE_BT_SAME_MAC                 0 //同地址
+ #define CONFIG_APP_SPP_LE_TO_IDLE          0 //SPP_AND_LE To IDLE Use
+-#define CONFIG_BLE_HIGH_SPEED              0 //BLE提速模式: 使能DLE+2M, payload要匹配pdu的包长
++#define CONFIG_BLE_HIGH_SPEED              1 //BLE提速模式: 使能DLE+2M, payload要匹配pdu的包长
+ 
+ //蓝牙BLE配置
+ #define CONFIG_BT_GATT_COMMON_ENABLE       1 //配置使用gatt公共模块
 @@ -413,7 +413,9 @@
  #endif
  

@@ -192,7 +192,7 @@ static void app_task(void *arg)
         uint32_t now = millis();
         const uint8_t *pkt;
         unsigned len;
-        for (unsigned n = 0; n < 8u && (len = link_poll(&pkt)) != 0; n++) proto_handle(pkt, len);
+        for (unsigned n = 0; n < 32u && (len = link_poll(&pkt)) != 0; n++) proto_handle(pkt, len);
         proto_tick();
 
         if (ota_active() != updating) {             /* an update began or ended (or stopped arriving) */
@@ -206,14 +206,15 @@ static void app_task(void *arg)
             oipc_key_poll_hw(now);
             int ev = oipc_key_event();
             if (ev) modes_key(ev == 1 ? MKEY_SHORT : MKEY_LONG, now);
-            if ((int32_t)(now + TICK_MS / 2u - next_frame) >= 0) {    /* due, or due within half a tick */
-                next_frame += FRAME_MS;
-                if ((int32_t)(now - next_frame) >= 0) next_frame = now + FRAME_MS;   /* fell behind */
+            int streaming = modes_streaming();
+            if (streaming) oipc_ble_boost();
+            if (modes_stream_commit() || (int32_t)(now + TICK_MS / 2u - next_frame) >= 0) {
+                next_frame = now + FRAME_MS;
                 modes_render(&fb, now);
                 display_show(fb);
                 if (step == STEP_FIRST_FRAME) diag_write(step = STEP_RUNNING);
             }
-            settings_tick(now, 1);
+            settings_tick(now, !streaming);
             if (!stable && step >= STEP_RUNNING && next_step < sizeof STEP_AT_MS / sizeof STEP_AT_MS[0]
                 && now - boot_ms >= STEP_AT_MS[next_step])
                 diag_write(step = STEP_1S + next_step++);

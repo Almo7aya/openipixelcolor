@@ -31,6 +31,55 @@ void sys_reset(void)
 void kvprintf(const char *fmt, va_list ap) { (void)fmt; (void)ap; }
 void kprintf(const char *fmt, ...) { (void)fmt; }
 
+/* ---- internal flash: safe 256-byte page-erase fallback (openipixelcolor issue #1) -----------
+ * Some JieLi panels' internal flash chips ignore SPI opcode 0x81 (256-byte page erase) and only
+ * honour 0x20 (4 KiB sector erase). JieLi's dual-bank OTA calls sfc_erase(3, addr) (PAGE_ERASER)
+ * to erase the start of Bank 1 (0x2200..0x2FFF, which shares sector 0x2000 with isd_config.ini).
+ * Verify after PAGE_ERASER; if any byte stayed non-0xFF, do a raw 4 KiB sector read-modify-write. */
+extern int norflash_ioctl(void *device, uint32_t cmd, uint32_t arg);
+extern int norflash_origin_read(uint8_t *buf, uint32_t offset, uint32_t len);
+extern int sfc_write(const void *buf, uint32_t addr, uint32_t len);
+extern void clr_wdt(void);
+
+__attribute__((used)) bool sfc_erase(int cmd, uint32_t addr)
+{
+    static const uint32_t masks[3] = { ~0xFFFFu, ~0xFFFu, ~0xFFu };
+    static const uint32_t ioctls[3] = { 201u, 200u, 204u }; /* BLOCK, SECTOR, PAGE */
+    if (cmd < 1 || cmd > 3) return false;
+    norflash_ioctl(NULL, ioctls[cmd - 1], addr & masks[cmd - 1]);
+    if (cmd == 3) {                                 /* PAGE_ERASER (256 B) */
+        uint32_t paddr = addr & ~0xFFu;
+        uint8_t page[256];
+        norflash_origin_read(page, paddr, 256u);
+        int dirty = 0;
+        for (unsigned i = 0; i < 256u; i++) {
+            if (page[i] != 0xFFu) { dirty = 1; break; }
+        }
+        if (dirty) {
+            uint8_t *sec = malloc(4096u);
+            if (sec) {
+                uint32_t sbase = paddr & ~0xFFFu;
+                norflash_origin_read(sec, sbase, 4096u);
+                memset(sec + (paddr - sbase), 0xFF, 256u);
+                clr_wdt();
+                norflash_ioctl(NULL, 200u, sbase);  /* IOCTL_ERASE_SECTOR (4 KiB, opcode 0x20) */
+                for (uint32_t off = 0; off < 4096u; off += 256u) {
+                    int all_ff = 1;
+                    for (unsigned j = 0; j < 256u; j++) {
+                        if (sec[off + j] != 0xFFu) { all_ff = 0; break; }
+                    }
+                    if (!all_ff) {
+                        clr_wdt();
+                        sfc_write(sec + off, sbase + off, 256u);
+                    }
+                }
+                free(sec);
+            }
+        }
+    }
+    return true;
+}
+
 /* ---- the internal flash belongs to JieLi's update scheme ------------------------------------ */
 int iflash_write(uint32_t addr, const void *src, uint32_t len)   { (void)addr; (void)src; (void)len; return -1; }
 int iflash_program(uint32_t addr, const void *src, uint32_t len) { (void)addr; (void)src; (void)len; return -1; }
@@ -57,8 +106,12 @@ int ota_active(void)
 void ota_abort(void) {}
 void ota_progress(uint32_t *done, uint32_t *total) { *done = 0; *total = 0; }
 
-/* ---- the key: PB01 to ground (the vendor's settings name it the reset key, held 8 s) --------- */
+/* ---- the key: PB05 (S1/KEY1) on TR2310H116, PB01 on the other JieLi boards ------------------- */
+#if BOARD_FAMILY == 11
+#define KEY_IO      IO_PORTB_05
+#else
 #define KEY_IO      IO_PORTB_01
+#endif
 #define DEBOUNCE_MS 30u
 #define LONG_MS     1500u                           /* well before the chip's own 8 s reset */
 
