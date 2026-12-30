@@ -31,6 +31,8 @@ static struct {
     uint8_t  next_after_splash;
     uint8_t  anim_slot, anim_speed;
     uint8_t  first_start;                             /* nothing saved yet (settings.c): welcome after the boot screen */
+    uint8_t  stream_building, stream_commit, stream_idle_act, stream_idle_s;
+    uint32_t stream_last;
 } S;
 
 static fb_t canvas;
@@ -131,6 +133,7 @@ static void set_defaults(void)
     S.text_kind = 0; textfx_reset();
     clear_canvas();
     S.anim_slot = ANIM_ALL; S.anim_speed = 10;     /* the stored animations themselves are not settings: kept */
+    S.stream_building = 0; S.stream_commit = 0; S.stream_idle_act = 0; S.stream_idle_s = 5; S.stream_last = 0;
     S.pmode = MODE_EFFECT;
     app_set_brightness_pct(S.bright_pct);
     app_set_orientation(S.orient);
@@ -207,6 +210,80 @@ void modes_restore_canvas(unsigned off, const uint8_t *px, unsigned n)
 {
     uint8_t *d = &canvas[0][0][0];
     for (unsigned i = 0; i < n && off + i < sizeof canvas; i++) d[off + i] = px[i];
+}
+
+int modes_streaming(void)     { return S.mode == MODE_STREAM; }
+int modes_stream_commit(void) { return S.mode == MODE_STREAM && S.stream_commit; }
+
+static void stream_put_px(unsigned idx, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (idx >= (unsigned)(GFX_W * GFX_H)) return;
+    unsigned y = idx / (unsigned)GFX_W, x = idx % (unsigned)GFX_W;
+    canvas[y][x][0] = r; canvas[y][x][1] = g; canvas[y][x][2] = b;
+}
+
+static void stream_put_rgb565(unsigned idx, uint16_t v)
+{
+    uint8_t r5 = (uint8_t)((v >> 11) & 31u), g6 = (uint8_t)((v >> 5) & 63u), b5 = (uint8_t)(v & 31u);
+    stream_put_px(idx, (uint8_t)((r5 << 3) | (r5 >> 2)), (uint8_t)((g6 << 2) | (g6 >> 4)),
+                  (uint8_t)((b5 << 3) | (b5 >> 2)));
+}
+
+static void stream_put_rgb332(unsigned idx, uint8_t v)
+{
+    uint8_t r = (uint8_t)((v >> 5) & 7u), g = (uint8_t)((v >> 2) & 7u), b = (uint8_t)(v & 3u);
+    stream_put_px(idx, (uint8_t)((r << 5) | (r << 2) | (r >> 1)),
+                  (uint8_t)((g << 5) | (g << 2) | (g >> 1)), (uint8_t)(b * 85u));
+}
+
+static int stream_handle_chunk(const uint8_t *p, unsigned len, uint32_t now)
+{
+    if (len < 7u) return 0;
+    unsigned off = (unsigned)p[4] | ((unsigned)p[5] << 8);
+    uint8_t fmt_raw = p[6], fmt = fmt_raw & 0x0Fu, commit = (fmt_raw & 0x80u) != 0;
+    const uint8_t *d = p + 7;
+    unsigned n = len - 7u, total = (unsigned)(GFX_W * GFX_H);
+
+    if (fmt == 0u) {                                  /* RGB888: 3 bytes/pixel (Art-Net / sACN native) */
+        for (unsigned i = 0; i + 3u <= n && off < total; i += 3u, off++)
+            stream_put_px(off, d[i], d[i + 1u], d[i + 2u]);
+    } else if (fmt == 1u) {                           /* RGB565 LE: 2 bytes/pixel */
+        for (unsigned i = 0; i + 2u <= n && off < total; i += 2u, off++)
+            stream_put_rgb565(off, (uint16_t)d[i] | ((uint16_t)d[i + 1u] << 8));
+    } else if (fmt == 2u) {                           /* RGB332: 1 byte/pixel */
+        for (unsigned i = 0; i < n && off < total; i++, off++)
+            stream_put_rgb332(off, d[i]);
+    } else if (fmt == 3u) {                           /* RGB565-RLE: bit7=1 repeat(count+1), bit7=0 literal(count+1) */
+        unsigned i = 0;
+        while (i < n && off < total) {
+            uint8_t ctrl = d[i++];
+            unsigned cnt = (unsigned)(ctrl & 0x7Fu) + 1u;
+            if (ctrl & 0x80u) {
+                if (i + 2u > n) break;
+                uint16_t v = (uint16_t)d[i] | ((uint16_t)d[i + 1u] << 8);
+                i += 2u;
+                while (cnt-- && off < total) stream_put_rgb565(off++, v);
+            } else {
+                while (cnt-- && i + 2u <= n && off < total) {
+                    uint16_t v = (uint16_t)d[i] | ((uint16_t)d[i + 1u] << 8);
+                    i += 2u;
+                    stream_put_rgb565(off++, v);
+                }
+            }
+        }
+    } else {
+        return 0;
+    }
+
+    if (S.mode != MODE_STREAM) modes_set(MODE_STREAM, 0, now);
+    S.stream_last = now;
+    if (commit) {
+        S.stream_building = 0;
+        S.stream_commit = 1;
+    } else {
+        S.stream_building = 1;
+    }
+    return 1;
 }
 
 void modes_first_start(int yes) { S.first_start = (uint8_t)(yes ? 1 : 0); }
@@ -409,6 +486,20 @@ void modes_render(fb_t *fb, uint32_t now)
     case MODE_TEST:   draw_test(now); break;
     case MODE_ANIM:   anim_draw(now, S.anim_speed); break;
     case MODE_WELCOME: screens_welcome(now); break;
+    case MODE_STREAM:
+        if (S.stream_idle_act && S.stream_idle_s && now - S.stream_last >= (uint32_t)S.stream_idle_s * 1000u) {
+            if (S.stream_idle_act == 1u) { gfx_fill(0); S.stream_building = 0; S.stream_commit = 0; break; }
+            enter_saved_mode(now);
+            modes_render(fb, now);
+            break;
+        }
+        /* Tear-free double-buffering: keep previous fb while multi-chunk frame is in flight (< 80 ms) */
+        if (S.stream_building && !S.stream_commit && now - S.stream_last < 80u) break;
+        S.stream_building = 0;
+        S.stream_commit = 0;
+        for (int y = 0; y < GFX_H; y++) for (int x = 0; x < GFX_W; x++)
+            for (int c = 0; c < 3; c++) (*fb)[y][x][c] = canvas[y][x][c];
+        break;
     default:          draw_splash(now); break;
     }
 }
@@ -589,6 +680,39 @@ int modes_handle_cmd(uint16_t cmd, const uint8_t *p, unsigned len, uint32_t now)
         if (len < 5 || p[4] != 0xA5) return 0;
         modes_defaults(now);
         return 1;
+    case 0x0000:                                       /* vendor TYPE_CAMERA raw RGB: opt(1) px_count(4) RGB... */
+        if (len != 9u + GFX_W * GFX_H * 3u) return 0;
+        for (int y = 0; y < GFX_H; y++) for (int x = 0; x < GFX_W; x++)
+            for (int c = 0; c < 3; c++) canvas[y][x][c] = p[9 + (y * GFX_W + x) * 3 + c];
+        if (S.mode != MODE_STREAM) modes_set(MODE_STREAM, 0, now);
+        S.stream_last = now;
+        S.stream_building = 0;
+        S.stream_commit = 1;
+        return 2;                                      /* zero-ACK for live streaming */
+    case 0xF120: {                                     /* live stream control: action [idle_s] */
+        if (len < 5) return 0;
+        uint8_t act = p[4];
+        if (act == 0u) {
+            S.stream_building = 0; S.stream_commit = 0;
+            enter_saved_mode(now);
+        } else if (act >= 1u && act <= 4u) {
+            if (act == 2u) clear_canvas();
+            S.stream_idle_act = (uint8_t)(act == 3u ? 1u : act == 4u ? 2u : 0u);
+            S.stream_idle_s = (uint8_t)(len >= 6u && p[5] ? p[5] : 5u);
+            S.stream_last = now;
+            S.stream_building = 0;
+            S.stream_commit = 1;
+            modes_set(MODE_STREAM, 0, now);
+        } else if (act != 0xFFu) {
+            return 0;
+        }
+        uint8_t x[6] = { (uint8_t)GFX_W, (uint8_t)(GFX_W >> 8), (uint8_t)GFX_H, (uint8_t)(GFX_H >> 8),
+                         0x0Fu, (uint8_t)(S.mode == MODE_STREAM) };
+        app_reply(0xF120, 1, x, sizeof x);
+        return 2; }
+    case 0xF121: {                                     /* live stream pixel chunk (bit6=ACK optional, bit7=commit) */
+        int ok = stream_handle_chunk(p, len, now);
+        return (len >= 7u && (p[6] & 0x40u)) ? ok : 2; }
     case ANIM_CMD_PLAY:                                /* play a stored animation: slot (ANIM_ALL, ANIM_KEEP) speed */
         if (len < 6) return 0;
         if (p[5]) S.anim_speed = (uint8_t)(p[5] < 2 ? 2 : p[5] > 40 ? 40 : p[5]);

@@ -10,6 +10,7 @@ void oipc_start(void);
 /* Bluetooth (oipc_ble.c) */
 void oipc_ble_notify(const uint8_t *data, unsigned len);   /* on FA03, if a client listens */
 int  oipc_ble_connected(void);
+void oipc_ble_boost(void);                                 /* request DLE 251, 2M PHY, 7.5-15 ms conn interval */
 
 /* packets from Bluetooth to the app task (port_link.c) */
 #define OIPC_PKT_MAX 4608u                                 /* the largest packet the app takes (a text strip, ~3.1 KiB) */

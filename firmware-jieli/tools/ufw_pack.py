@@ -140,9 +140,11 @@ def _entry(dcrc, addr, length, attr, res, index, name16):
 
 def _flash_header(b, v):
     s = _stream(0xFFFF, 32)
-    # vid and pid are stored so that they read as plain text in the image
-    vid = bytes(x ^ y for x, y in zip(b["vid"].encode(), s[4:8]))
-    pid_raw = b["pid"].encode()
+    # vid and pid are stored so that they read as plain text in the image (empty = raw 0xFF wildcard,
+    # which JieLi's dual_bank_update_loop accepts for boards whose factory PID string isn't known)
+    vid_raw = b"\xff" * 4 if not b["vid"] else b["vid"].encode()
+    vid = bytes(x ^ y for x, y in zip(vid_raw, s[4:8]))
+    pid_raw = b"\xff" * 16 if not b["pid"] else b["pid"].encode()
     pid_raw += b"\xff" * (16 - len(pid_raw))
     pid = bytes(x ^ y for x, y in zip(pid_raw, s[16:32]))
     body = struct.pack("<H4sIBBBB16s", b["size_for_burner"], vid, v["flash"], b["fs_version"],

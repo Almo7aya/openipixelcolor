@@ -110,9 +110,10 @@ def build(a, sdk, tc, b):
     elf = os.path.join(sdk, "cpu", "br23", "tools", "sdk.elf")
     if os.path.exists(elf):
         os.remove(elf)                                  # shared by the boards: make would keep another board's
+    lflags = ["--allow-multiple-definition"] + make_var(sdk, tc, "LFLAGS")
     run(["make", "-C", os.path.join(sdk, BOARD_DIR), f"-j{a.j}", f"TOOL_DIR={tool_dir}", f"BUILD_DIR={objs}",
          "RUN_POST_SCRIPT=true", "c_SRC_FILES=" + " ".join(src), "INCLUDES=" + " ".join(includes),
-         "DEFINES=" + " ".join(defines)])
+         "DEFINES=" + " ".join(defines), "LFLAGS=" + " ".join(lflags)])
 
     used, heap = ram_left(sdk)
     print(f"{b['board']} ({b['panel']}): RAM {used // 1024} KiB used, {heap // 1024} KiB left for the system")
